@@ -33,17 +33,17 @@ namespace OpenVic {
 		OV_STATE_PROPERTY(fixed_point_t, yesterdays_import_value); //>= 0
 
 		// TODO - population change (growth + migration), monthly totals + breakdown by source/destination
-		boost::int128::int128_t literacy_running_total_raw;
-		boost::int128::int128_t consciousness_running_total_raw;
-		boost::int128::int128_t militancy_running_total_raw;
+		boost::int128::int128 literacy_running_total_raw;
+		boost::int128::int128 consciousness_running_total_raw;
+		boost::int128::int128 militancy_running_total_raw;
 		fixed_point_t PROPERTY(average_literacy);
 		fixed_point_t PROPERTY(average_consciousness);
 		fixed_point_t PROPERTY(average_militancy);
 
-		memory::FixedVector<boost::int128::int128_t, strata_index_t> militancy_by_strata_running_total_raw;
-		memory::FixedVector<boost::int128::int128_t, strata_index_t> life_needs_fulfilled_by_strata_running_total_raw;
-		memory::FixedVector<boost::int128::int128_t, strata_index_t> everyday_needs_fulfilled_by_strata_running_total_raw;
-		memory::FixedVector<boost::int128::int128_t, strata_index_t> luxury_needs_fulfilled_by_strata_running_total_raw;
+		memory::FixedVector<boost::int128::int128, strata_index_t> militancy_by_strata_running_total_raw;
+		memory::FixedVector<boost::int128::int128, strata_index_t> life_needs_fulfilled_by_strata_running_total_raw;
+		memory::FixedVector<boost::int128::int128, strata_index_t> everyday_needs_fulfilled_by_strata_running_total_raw;
+		memory::FixedVector<boost::int128::int128, strata_index_t> luxury_needs_fulfilled_by_strata_running_total_raw;
 		memory::FixedVector<fixed_point_t, strata_index_t> SPAN_PROPERTY(militancy_by_strata);
 		memory::FixedVector<fixed_point_t, strata_index_t> SPAN_PROPERTY(life_needs_fulfilled_by_strata);
 		memory::FixedVector<fixed_point_t, strata_index_t> SPAN_PROPERTY(everyday_needs_fulfilled_by_strata);
