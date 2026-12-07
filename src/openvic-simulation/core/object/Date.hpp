@@ -271,28 +271,27 @@ namespace OpenVic {
 			type is set to errc_type::year
 			type_first is set to first
 			May return std::from_chars errors for year, year remains unchanged
-			If year < 0, ec == not_supported and ptr == first, year remains unchanged
-			If year > 32767 or year < -32768, ec == value_too_large and ptr == first, year remains unchanged
+			If year > 32767 or year < -32768, ec == result_out_of_range and ptr == first, year remains unchanged
 			If string only includes a valid year value,
-				ec == result_out_of_range and ptr == first, only year is changed
+				ec == illegal_byte_sequence and ptr == first, only year is changed
 			If string doesn't contain a separator,
-				ec == invalid_argument and ptr == expected year/month separator position, only year is changed
+				ec == illegal_byte_sequence and ptr == expected year/month separator position, only year is changed
 
 			type is set to errc_type::month
 			type_first is set to month's first
 			May return std::from_chars errors for month, month remains unchanged
-			If month == 0, ec == not_supported and ptr == month's first, only year is changed
-			If month > 12, ec == value_too_large and ptr == month's first, only year is changed
+			If month == 0 or month > 12, ec == result_out_of_range and ptr == month's first, only year is changed
 			If string only includes a valid year and month value,
-				ec == result_out_of_range and ptr == month's first, only year and month are changed
+				ec == illegal_byte_sequence and ptr == month's first, only year and month are changed
 			If string doesn't contain a separator,
-				ec == invalid_argument and ptr == expected month/day separator position, only year and month are changed
+				ec == illegal_byte_sequence and ptr == expected month/day separator position, only year and month are
+				changed
 
 			type is set to errc_type::day
 			type_first is set to day's first
 			May return std::from_chars errors for day, day remains unchanged
-			If day == 0, ec == not_supported and ptr == day's first, only year and month are changed
-			If day > days in month, ec == value_too_large and ptr == month's first, only year month are changed
+			If day == 0 or day > days in month, ec == result_out_of_range and ptr == day's first, only year and month are
+			changed
 		*/
 		OV_SPEED_INLINE static constexpr from_chars_result parse_from_chars( //
 			const char* first, const char* last, year_t& year, month_t& month, day_t& day
@@ -308,20 +307,20 @@ namespace OpenVic {
 			if (OV_unlikely(
 					year_check > std::numeric_limits<year_t>::max() || year_check < std::numeric_limits<year_t>::min()
 				)) {
-				result.ec = std::errc::value_too_large;
+				result.ec = std::errc::result_out_of_range;
 				result.ptr = first;
 				return result;
 			}
 			year = year_check;
 
 			if (OV_unlikely(result.ptr >= last)) {
-				result.ec = std::errc::result_out_of_range;
+				result.ec = std::errc::illegal_byte_sequence;
 				result.ptr = first;
 				return result;
 			}
 
 			if (OV_unlikely(last - result.ptr < 1 || *result.ptr != SEPARATOR_CHARACTER)) {
-				result.ec = std::errc::invalid_argument;
+				result.ec = std::errc::illegal_byte_sequence;
 				return result;
 			}
 
@@ -336,26 +335,26 @@ namespace OpenVic {
 			}
 
 			if (OV_unlikely(month_check == 0)) {
-				result.ec = std::errc::not_supported;
+				result.ec = std::errc::result_out_of_range;
 				result.ptr = first;
 				return result;
 			}
 
 			if (OV_unlikely(month_check > MONTHS_IN_YEAR)) {
-				result.ec = std::errc::value_too_large;
+				result.ec = std::errc::result_out_of_range;
 				result.ptr = first;
 				return result;
 			}
 			month = month_check;
 
 			if (OV_unlikely(result.ptr >= last)) {
-				result.ec = std::errc::result_out_of_range;
+				result.ec = std::errc::illegal_byte_sequence;
 				result.ptr = first;
 				return result;
 			}
 
 			if (OV_unlikely(last - result.ptr < 1 || *result.ptr != SEPARATOR_CHARACTER)) {
-				result.ec = std::errc::invalid_argument;
+				result.ec = std::errc::illegal_byte_sequence;
 				return result;
 			}
 
@@ -370,13 +369,13 @@ namespace OpenVic {
 			}
 
 			if (OV_unlikely(day_check == 0)) {
-				result.ec = std::errc::not_supported;
+				result.ec = std::errc::result_out_of_range;
 				result.ptr = first;
 				return result;
 			}
 
 			if (OV_unlikely(day_check > DAYS_IN_MONTH[month - 1])) {
-				result.ec = std::errc::value_too_large;
+				result.ec = std::errc::result_out_of_range;
 				result.ptr = first;
 				return result;
 			}
@@ -418,15 +417,16 @@ namespace OpenVic {
 				date, "Could not parse year value."
 			);
 			OV_ERR_FAIL_COND_V_MSG(
-				from_chars->ec == std::errc::value_too_large && from_chars->type == errc_type::year, date,
+				from_chars->ec == std::errc::result_out_of_range && from_chars->type == errc_type::year, date,
 				"Year value was too large or too small."
 			);
 			OV_ERR_FAIL_COND_V_MSG(
-				from_chars->ec == std::errc::result_out_of_range && from_chars->type == errc_type::year, date,
-				"Only year value could be found."
+				from_chars->ec == std::errc::illegal_byte_sequence && from_chars->type == errc_type::year &&
+					from_chars->ptr == from_chars->type_first,
+				date, "Only year value could be found."
 			);
 			OV_ERR_FAIL_COND_V_MSG(
-				from_chars->ec == std::errc::invalid_argument && from_chars->type == errc_type::year &&
+				from_chars->ec == std::errc::illegal_byte_sequence && from_chars->type == errc_type::year &&
 					from_chars->ptr != from_chars->type_first,
 				date, memory::fmt::format("Year value was missing a separator (\"{}\").", SEPARATOR_CHARACTER)
 			);
@@ -436,20 +436,16 @@ namespace OpenVic {
 				date, "Could not parse month value."
 			);
 			OV_ERR_FAIL_COND_V_MSG(
-				from_chars->ec == std::errc::not_supported && from_chars->type == errc_type::month, date,
-				"Month value cannot be 0."
-			);
-			OV_ERR_FAIL_COND_V_MSG(
-				from_chars->ec == std::errc::value_too_large && from_chars->type == errc_type::month &&
-					from_chars->ptr == from_chars->type_first,
-				date, memory::fmt::format("Month value cannot be larger than {}.", MONTHS_IN_YEAR)
-			);
-			OV_ERR_FAIL_COND_V_MSG(
 				from_chars->ec == std::errc::result_out_of_range && from_chars->type == errc_type::month, date,
-				"Only year and month value could be found."
+				memory::fmt::format("Month value was too large or too small (it must be between 1 and {}).", MONTHS_IN_YEAR)
 			);
 			OV_ERR_FAIL_COND_V_MSG(
-				from_chars->ec == std::errc::invalid_argument && from_chars->type == errc_type::month &&
+				from_chars->ec == std::errc::illegal_byte_sequence && from_chars->type == errc_type::month &&
+					from_chars->ptr == from_chars->type_first,
+				date, "Only year and month value could be found."
+			);
+			OV_ERR_FAIL_COND_V_MSG(
+				from_chars->ec == std::errc::illegal_byte_sequence && from_chars->type == errc_type::month &&
 					from_chars->ptr != from_chars->type_first,
 				date, memory::fmt::format("Month value was missing a separator (\"{}\").", SEPARATOR_CHARACTER)
 			);
@@ -459,14 +455,10 @@ namespace OpenVic {
 				date, "Could not parse day value."
 			);
 			OV_ERR_FAIL_COND_V_MSG(
-				from_chars->ec == std::errc::not_supported && from_chars->type == errc_type::day, date, "Day value cannot be 0."
-			);
-			OV_ERR_FAIL_COND_V_MSG(
-				from_chars->ec == std::errc::value_too_large && from_chars->type == errc_type::day &&
-					from_chars->ptr == from_chars->type_first,
-				date,
+				from_chars->ec == std::errc::result_out_of_range && from_chars->type == errc_type::day, date,
 				memory::fmt::format(
-					"Day value cannot be larger than {} for {}.", DAYS_IN_MONTH[date.get_month() - 1], date.get_month()
+					"Day value was too large or too small for {} (it must be between 1 and {}).", date.get_month_name(),
+					DAYS_IN_MONTH[date.get_month() - 1]
 				)
 			);
 

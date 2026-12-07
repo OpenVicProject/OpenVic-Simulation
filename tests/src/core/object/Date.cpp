@@ -139,7 +139,7 @@ TEST_CASE("Date Parse methods", "[Date][Date-parse]") {
 	CHECK(result.type == Date::errc_type::month);
 	CHECK(result.type_first == year_month.data() + 2);
 	CHECK(result.ptr == result.type_first);
-	CHECK(result.ec == std::errc::result_out_of_range);
+	CHECK(result.ec == std::errc::illegal_byte_sequence);
 
 	static constexpr std::string_view year_month_sep = "2.4."sv;
 	CHECK(Date::from_string(year_month_sep, &result) == Date { 2, 4 });
@@ -160,7 +160,7 @@ TEST_CASE("Date Parse methods", "[Date][Date-parse]") {
 	CHECK(result.type == Date::errc_type::month);
 	CHECK(result.type_first == zero_month.data() + 2);
 	CHECK(result.ptr == result.type_first);
-	CHECK(result.ec == std::errc::not_supported);
+	CHECK(result.ec == std::errc::result_out_of_range);
 
 	static constexpr std::string_view negative_month = "0.-1"sv;
 	CHECK(Date::from_string(negative_month, &result) == Date {});
@@ -174,7 +174,7 @@ TEST_CASE("Date Parse methods", "[Date][Date-parse]") {
 	CHECK(result.type == Date::errc_type::day);
 	CHECK(result.type_first == zero_day.data() + 4);
 	CHECK(result.ptr == result.type_first);
-	CHECK(result.ec == std::errc::not_supported);
+	CHECK(result.ec == std::errc::result_out_of_range);
 
 	static constexpr std::string_view negative_day = "0.1.-1"sv;
 	CHECK(Date::from_string(negative_day, &result) == Date {});
@@ -188,21 +188,56 @@ TEST_CASE("Date Parse methods", "[Date][Date-parse]") {
 	CHECK(result.type == Date::errc_type::month);
 	CHECK(result.type_first == thirteenth_month.data() + 2);
 	CHECK(result.ptr == result.type_first);
-	CHECK(result.ec == std::errc::value_too_large);
+	CHECK(result.ec == std::errc::result_out_of_range);
 
 	static constexpr std::string_view invalid_dec_day = "0.12.32"sv;
 	CHECK(Date::from_string(invalid_dec_day, &result) == Date { 0, 12 });
 	CHECK(result.type == Date::errc_type::day);
 	CHECK(result.type_first == invalid_dec_day.data() + 5);
 	CHECK(result.ptr == result.type_first);
-	CHECK(result.ec == std::errc::value_too_large);
+	CHECK(result.ec == std::errc::result_out_of_range);
 
 	static constexpr std::string_view invalid_feb_day = "0.2.29"sv;
 	CHECK(Date::from_string(invalid_feb_day, &result) == Date { 0, 2 });
 	CHECK(result.type == Date::errc_type::day);
 	CHECK(result.type_first == invalid_feb_day.data() + 4);
 	CHECK(result.ptr == result.type_first);
-	CHECK(result.ec == std::errc::value_too_large);
+	CHECK(result.ec == std::errc::result_out_of_range);
+
+	static constexpr std::string_view year_only_no_separator = "2"sv;
+	CHECK(Date::from_string(year_only_no_separator, &result) == Date { 2 });
+	CHECK(result.type == Date::errc_type::year);
+	CHECK(result.type_first == year_only_no_separator.data());
+	CHECK(result.ptr == result.type_first);
+	CHECK(result.ec == std::errc::illegal_byte_sequence);
+
+	static constexpr std::string_view bad_year_separator = "2x4.5"sv;
+	CHECK(Date::from_string(bad_year_separator, &result) == Date { 2 });
+	CHECK(result.type == Date::errc_type::year);
+	CHECK(result.type_first == bad_year_separator.data());
+	CHECK(result.ptr == bad_year_separator.data() + 1);
+	CHECK(result.ec == std::errc::illegal_byte_sequence);
+
+	static constexpr std::string_view bad_month_separator = "2.4x5"sv;
+	CHECK(Date::from_string(bad_month_separator, &result) == Date { 2, 4 });
+	CHECK(result.type == Date::errc_type::month);
+	CHECK(result.type_first == bad_month_separator.data() + 2);
+	CHECK(result.ptr == bad_month_separator.data() + 3);
+	CHECK(result.ec == std::errc::illegal_byte_sequence);
+
+	static constexpr std::string_view large_year = "40000.1.1"sv;
+	CHECK(Date::from_string(large_year, &result) == Date {});
+	CHECK(result.type == Date::errc_type::year);
+	CHECK(result.type_first == large_year.data());
+	CHECK(result.ptr == result.type_first);
+	CHECK(result.ec == std::errc::result_out_of_range);
+
+	static constexpr std::string_view small_year = "-40000.1.1"sv;
+	CHECK(Date::from_string(small_year, &result) == Date {});
+	CHECK(result.type == Date::errc_type::year);
+	CHECK(result.type_first == small_year.data());
+	CHECK(result.ptr == result.type_first);
+	CHECK(result.ec == std::errc::result_out_of_range);
 }
 
 TEST_CASE("Date Other methods", "[Date][Date-other]") {
