@@ -304,7 +304,10 @@ void GoodMarket::execute_orders(
 		}
 
 		//figure out how much of each order was sold
-		if (quantity_traded_yesterday == supply_sum) {
+		//Buyers' aggregate affordable quantity can overshoot supply_sum by a few fixed-point
+		//ULPs (2^-16), so anything >= supply_sum means the whole supply was traded. Using ==
+		//misclassified that case as a partial sale and divided by a zero export offer below.
+		if (quantity_traded_yesterday >= supply_sum) {
 			//everything was sold
 			for (GoodMarketSellOrder const& market_sell_order : market_sell_orders) {
 				const fixed_point_t quantity_sold = market_sell_order.quantity;
@@ -361,9 +364,12 @@ void GoodMarket::execute_orders(
 					quantity_offered_as_export = quantity_offered - quantity_sold_domestically;
 				}
 
+				//A seller must never be reported as selling more than it offered as export:
+				//clamping the numerator to the offered total keeps this ratio <= 1 so fixed-point
+				//drift in the buy-side aggregate can never underflow a seller's stockpile.
 				const fixed_point_t fair_share_of_exports = fp::mul_div(
 					quantity_offered_as_export,
-					total_quantity_traded_as_export,
+					std::min(total_quantity_traded_as_export, total_quantity_offered_as_export),
 					total_quantity_offered_as_export
 				);
 
