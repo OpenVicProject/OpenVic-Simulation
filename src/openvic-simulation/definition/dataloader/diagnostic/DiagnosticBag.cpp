@@ -7,9 +7,9 @@
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
 
-#include "openvic-simulation/core/Typedefs.hpp"
 #include "openvic-simulation/core/memory/Formatting.hpp"
 #include "openvic-simulation/core/memory/Vector.hpp"
+#include "openvic-simulation/core/Typedefs.hpp"
 #include "openvic-simulation/definition/dataloader/diagnostic/DiagnosticItem.hpp"
 #include "openvic-simulation/definition/dataloader/diagnostic/DiagnosticLevel.hpp"
 
@@ -42,18 +42,12 @@ DiagnosticItem& DiagnosticBag::suggestion(ovdl::v2script::ast::Node const* node)
 }
 
 DiagnosticItem& DiagnosticBag::report(DiagnosticLevel level, ovdl::v2script::ast::Node const* node) {
-	return report({ *this, node }).with_level(level);
+	return _report({ *this, node }).with_level(level);
 }
 
-DiagnosticItem& DiagnosticBag::report(DiagnosticItem&& item) {
+DiagnosticItem& DiagnosticBag::_report(DiagnosticItem&& item) {
 	DiagnosticItem& report = *_diagnostics.emplace(std::move(item));
 	report._bag = this;
-	switch (report.level()) {
-	case DiagnosticLevel::FATAL: _fatal_error = true; [[fallthrough]];
-	case DiagnosticLevel::ERROR: _error_count++; break;
-	case DiagnosticLevel::WARN:  _warning_count++; break;
-	default:                     break;
-	}
 	return report;
 }
 

@@ -22,7 +22,7 @@ namespace OpenVic::dataloader {
 
 		template<typename... Args>
 		requires std::constructible_from<DiagnosticSinkT, Args...>
-		explicit MutexSink(Args&&... args) : _sink(memory::make_unique(std::forward<Args>(args)...)) {}
+		explicit MutexSink(Args&&... args) : _sink(memory::make_unique<sink_type>(std::forward<Args>(args)...)) {}
 
 		~MutexSink() override = default;
 
