@@ -13,5 +13,5 @@ bool StringSink::can_render_style() const {
 }
 
 void StringSink::render_to(memory_buffer_type& buf) {
-	_out = { buf.data(), buf.size() };
+	_out.append(buf.data(), buf.size());
 }

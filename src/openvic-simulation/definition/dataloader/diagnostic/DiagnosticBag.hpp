@@ -7,8 +7,8 @@
 
 #include <range/v3/view/filter.hpp>
 
-#include "openvic-simulation/core/Typedefs.hpp"
 #include "openvic-simulation/core/memory/Colony.hpp"
+#include "openvic-simulation/core/Typedefs.hpp"
 #include "openvic-simulation/definition/dataloader/diagnostic/DiagnosticCode.hpp"
 #include "openvic-simulation/definition/dataloader/diagnostic/DiagnosticItem.hpp"
 #include "openvic-simulation/definition/dataloader/diagnostic/DiagnosticLevel.hpp"
@@ -84,7 +84,7 @@ namespace OpenVic::dataloader {
 		size_t _warning_count = 0;
 		bool _fatal_error = false;
 
-		DiagnosticItem& report(DiagnosticItem&& item) OV_LIFETIME_BOUND;
+		DiagnosticItem& _report(DiagnosticItem&& item) OV_LIFETIME_BOUND;
 
 		template<bool IsParserNullptr>
 		void log_to_impl(spdlog::logger* logger) const;

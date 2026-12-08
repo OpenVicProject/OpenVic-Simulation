@@ -6,9 +6,9 @@
 
 #include <type_safe/strong_typedef.hpp>
 
-#include "openvic-simulation/core/Typedefs.hpp"
 #include "openvic-simulation/core/memory/String.hpp"
 #include "openvic-simulation/core/memory/Vector.hpp"
+#include "openvic-simulation/core/Typedefs.hpp"
 #include "openvic-simulation/definition/dataloader/diagnostic/DiagnosticBag.hpp"
 #include "openvic-simulation/definition/dataloader/diagnostic/DiagnosticCode.hpp"
 
@@ -21,6 +21,14 @@ DiagnosticItem::DiagnosticItem(DiagnosticBag& bag, ovdl::FilePosition location) 
 
 DiagnosticItem& DiagnosticItem::with_level(DiagnosticLevel level) {
 	_level = level;
+	if (_bag != nullptr) {
+		switch (_level) {
+		case DiagnosticLevel::FATAL: _bag->_fatal_error = true; [[fallthrough]];
+		case DiagnosticLevel::ERROR: _bag->_error_count++; break;
+		case DiagnosticLevel::WARN:  _bag->_warning_count++; break;
+		default:                     break;
+		}
+	}
 	return *this;
 }
 
@@ -63,7 +71,7 @@ DiagnosticItem& DiagnosticItem::item(DiagnosticLevel level, node_pointer_type re
 
 DiagnosticItem& DiagnosticItem::item(DiagnosticLevel level, ovdl::FilePosition related_location) {
 	DiagnosticItem& reported =
-	    _bag->report({ *_bag, related_location.is_empty() ? _location : related_location }).with_level(level);
+	    _bag->_report({ *_bag, related_location.is_empty() ? _location : related_location }).with_level(level);
 	reported._primary = false;
 	_related_items.emplace_back(&reported);
 	reported._related_items.emplace_back(this);
