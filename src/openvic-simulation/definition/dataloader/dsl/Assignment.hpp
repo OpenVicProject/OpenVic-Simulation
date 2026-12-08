@@ -9,6 +9,7 @@
 #include "openvic-simulation/core/Typedefs.hpp"
 #include "openvic-simulation/definition/dataloader/dsl/Grammar.hpp"
 #include "openvic-simulation/definition/dataloader/dsl/TraverseContext.hpp"
+#include "openvic-simulation/definition/dataloader/dsl/detail/TupleCatUnique.hpp"
 
 namespace OpenVic::dataloader::dsl {
 	template<rule LeftRule, rule RightRule>
@@ -35,7 +36,8 @@ namespace OpenVic::dataloader::dsl {
 				using right_return_type = decltype(right.event_generate_parsers(ctx));
 
 				if constexpr (!std::is_void_v<left_return_type> && !std::is_void_v<right_return_type>) {
-					return std::make_tuple(left.event_generate_parsers(ctx), right.event_generate_parsers(ctx));
+					std::tuple<LeftRule&, RightRule&> rules { left, right };
+					return detail::unique_event_generate_parsers(ctx, rules);
 				} else if constexpr (std::is_void_v<right_return_type>) {
 					right.event_generate_parsers(ctx);
 					return left.event_generate_parsers(ctx);
@@ -178,12 +180,12 @@ namespace OpenVic::dataloader::dsl {
 		auto event_sink(TraverseContext& ctx, TraverseData& data, Node const* node, Sink&& sink)
 		requires(sink_rule<LeftRule, ast::Value> || sink_rule<RightRule, ast::Value>)
 		{
-			/*if constexpr (
-			    node_with_left<Node> && node_with_right<Node> && sink_rule<LeftRule, Node> && sink_rule<RightRule, Node>
+			if constexpr (
+			    node_with_left<Node> && node_with_right<Node> &&
+			    sink_rule<LeftRule, ast::Value> && sink_rule<RightRule, ast::Value>
 			) {
-			    return left.event_sink(ctx, node->left(), LeftSink { node, OV_FWD(sink), right });
-			} else*/
-			if constexpr (node_with_left<Node> && sink_rule<LeftRule, ast::Value>) {
+				return left.event_sink(ctx, data, node->left(), LeftSink { node, OV_FWD(sink), right });
+			} else if constexpr (node_with_left<Node> && sink_rule<LeftRule, ast::Value>) {
 				return left.event_sink(ctx, data, node->left(), OV_FWD(sink));
 			} else if constexpr (node_with_right<Node> && sink_rule<RightRule, ast::Value>) {
 				return right.event_sink(ctx, data, node->right(), OV_FWD(sink));

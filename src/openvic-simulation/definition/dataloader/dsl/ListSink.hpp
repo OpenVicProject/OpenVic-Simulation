@@ -35,7 +35,9 @@ namespace OpenVic::dataloader::dsl {
 			return list.event_match(ctx, data, node);
 		}
 
-		void event_prepare(TraverseContext& ctx) {
+		void event_prepare(TraverseContext& ctx)
+		requires(rule_has_prepare<Rules> || ...)
+		{
 			list.event_prepare(ctx);
 		}
 
@@ -73,7 +75,7 @@ namespace OpenVic::dataloader::dsl {
 				using Rule = std::tuple_element_t<M, std::tuple<Rules...>>;
 				Rule& rule = std::get<M>(this->list.rules);
 
-				auto sink = [&, acc = OV_FWD(acc), func_to_call = OV_FWD(func_to_call)]<typename N>(
+				auto sink = [&]<typename N>(
 				                TraverseContext& ctx, TraverseData& data, N const*, auto&&... value
 				            ) {
 					return call_func<M + 1>(
@@ -87,8 +89,10 @@ namespace OpenVic::dataloader::dsl {
 				};
 
 				if constexpr (required_rule<Rule>) {
-					// required keys are guaranteed present when we reach here
-					return rule.event_sink(ctx, data, nodes[M], OV_MOV(sink));
+					if (nodes[M] == nullptr) {
+						return false;
+					}
+					return static_cast<bool>(rule.event_sink(ctx, data, nodes[M], OV_MOV(sink)));
 				} else {
 					// optional: include only when matched
 					if (nodes[M]) {
@@ -128,11 +132,12 @@ namespace OpenVic::dataloader::dsl {
 					    if constexpr (choice_rule<Rule, N> && sink_rule<Rule, N>) {
 						    if (rule.event_match(ctx, data, rule_node)) {
 							    seen = true;
+							    bool duplicate_rejected = false;
 							    if constexpr (
 							        Options.duplicate_log_level != DiagnosticLevel::NONE && rule_has_duplicate<Rule, N>
 							    ) {
 								    if (rule_associated_nodes[rule_index] != nullptr) {
-									    rule.event_duplicate(
+									    duplicate_rejected = !rule.event_duplicate(
 									        ctx, data, rule_node, rule_associated_nodes[rule_index], Options.duplicate_log_level
 									    );
 								    }
@@ -140,16 +145,19 @@ namespace OpenVic::dataloader::dsl {
 							    if (rule_associated_nodes[rule_index] == nullptr) {
 								    rule_associated_nodes[rule_index] = rule_node;
 							    }
-							    success = true;
+							    if (!duplicate_rejected) {
+								    success = true;
+							    }
 						    } else {
 							    return false;
 						    }
 						    return !no_stop_rule<Rule>;
 					    } else if constexpr (sink_rule<Rule, N>) {
 						    seen = true;
+						    bool duplicate_rejected = false;
 						    if constexpr (Options.duplicate_log_level != DiagnosticLevel::NONE && rule_has_duplicate<Rule, N>) {
 							    if (rule_associated_nodes[rule_index] != nullptr) {
-								    rule.event_duplicate(
+								    duplicate_rejected = !rule.event_duplicate(
 								        ctx, data, rule_node, rule_associated_nodes[rule_index], Options.duplicate_log_level
 								    );
 							    }
@@ -157,7 +165,9 @@ namespace OpenVic::dataloader::dsl {
 						    if (rule_associated_nodes[rule_index] == nullptr) {
 							    rule_associated_nodes[rule_index] = rule_node;
 						    }
-						    success = true;
+						    if (!duplicate_rejected) {
+							    success = true;
+						    }
 						    return std::bool_constant<!no_stop_rule<Rule>> {};
 					    } else {
 						    return std::false_type {};
@@ -167,7 +177,7 @@ namespace OpenVic::dataloader::dsl {
 
 				return result && call_func(ctx, data, node->parent(), rule_associated_nodes, std::tuple {}, OV_FWD(sink));
 			} else {
-				if constexpr (list.has_pre_iterate_func) {
+				if constexpr (_list<Options, PreFunc, Rules...>::has_pre_iterate_func) {
 					if constexpr (node_with_statements<Node>) {
 						OV_FWD(list.pre_iterate_func)(ctx, data, node);
 					} else {

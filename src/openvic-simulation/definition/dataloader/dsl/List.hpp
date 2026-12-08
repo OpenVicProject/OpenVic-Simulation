@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <bitset>
 #include <concepts>
 #include <cstddef>
@@ -67,11 +68,12 @@ namespace OpenVic::dataloader::dsl {
 
 		template<typename TraverseData, typename Node>
 		auto event_process(TraverseContext& ctx, TraverseData& data, Node const* node) {
+			std::array<ast::Node const*, sizeof...(Rules)> prev_nodes {};
 			return iterate_statements(
 			    ctx,
 			    data,
 			    node,
-			    []<typename Rule, typename N>(
+			    [&]<typename Rule, typename N>(
 			        TraverseContext& ctx,
 			        TraverseData& data,
 			        N const* rule_node,
@@ -83,7 +85,22 @@ namespace OpenVic::dataloader::dsl {
 				    if constexpr (choice_rule<Rule, N>) {
 					    if (rule.event_match(ctx, data, rule_node)) {
 						    seen = true;
-						    if constexpr (process_rule<Rule, N>) {
+						    bool duplicate_rejected = false;
+						    if constexpr (
+							    Options.duplicate_log_level != dataloader::DiagnosticLevel::NONE && rule_has_duplicate<Rule, N>
+						    ) {
+							    if (prev_nodes[rule_index] != nullptr) {
+								    duplicate_rejected = !rule.event_duplicate(
+									    ctx, data, rule_node, prev_nodes[rule_index], Options.duplicate_log_level
+								    );
+							    }
+							    if (prev_nodes[rule_index] == nullptr) {
+								    prev_nodes[rule_index] = rule_node;
+							    }
+						    }
+						    if (duplicate_rejected) {
+							    success = false;
+						    } else if constexpr (process_rule<Rule, N>) {
 							    success = rule.event_process(ctx, data, rule_node);
 						    }
 						    if constexpr (!no_stop_rule<Rule>) {
@@ -204,11 +221,11 @@ namespace OpenVic::dataloader::dsl {
 		template<typename T>
 		constexpr auto try_reserve_for(T& reference) {
 			if constexpr (requires(std::size_t s) { reference.reserve(s); }) {
-				auto reserve_func = [&reference = reference](TraverseContext& ctx, auto& root, ast::Node const* node) mutable {
+				auto reserve_func = [&reference = reference](TraverseContext& ctx, auto& data, ast::Node const* node) mutable {
 					statement_range_type range = visit_list_or_tree(
 					    ctx,
-					    root,
-					    node->parent()->parent(),
+					    data,
+					    node,
 					    []<typename N>(TraverseContext const& ctx, auto, N const* node) {
 						    return node->statements();
 					    },

@@ -42,7 +42,7 @@ namespace OpenVic::dataloader::dsl {
 		auto event_generate_parsers(TraverseContext& ctx)
 		requires(stores_value_parser())
 		{
-			auto parser = ValueParser<T> {};
+			auto parser = ValueParser<type_safe::output_parameter<T>> {};
 			if constexpr (requires { parser.make_preparation(ctx); }) {
 				parser.make_preparation(ctx);
 			}
@@ -102,7 +102,7 @@ namespace OpenVic::dataloader::dsl {
 
 		template<rule RightRule>
 		constexpr auto operator=(RightRule&& right_rule) const {
-			return assignment(_symbol {}, OV_FWD(right_rule));
+			return assignment(_symbol<T> {}, OV_FWD(right_rule));
 		}
 	};
 

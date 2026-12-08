@@ -37,7 +37,7 @@ namespace OpenVic::dataloader::dsl {
 					if (Key != node->value().view()) {
 						return false;
 					}
-				} else if constexpr (node_with_value_symbol<Node>) {
+				} else {
 					if (symbol != node->value()) {
 						return false;
 					}

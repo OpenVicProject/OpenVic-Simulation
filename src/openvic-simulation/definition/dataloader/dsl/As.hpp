@@ -55,8 +55,10 @@ namespace OpenVic::dataloader::dsl {
 		{
 			if constexpr (node_with_value_symbol<Node>) {
 				type_safe::deferred_construction<T> value;
-				data.template parser_for<type_safe::output_parameter<T>>().parse(ctx, data, node, type_safe::out(value));
-				if (!value.has_value()) {
+				if (!data.template parser_for<type_safe::output_parameter<T>>().parse(
+					    ctx, data, node, type_safe::out(value)
+					) ||
+				    !value.has_value()) {
 					return false;
 				}
 
