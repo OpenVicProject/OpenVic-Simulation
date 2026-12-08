@@ -23,8 +23,12 @@
 namespace OpenVic::dataloader::dsl {
 	template<ListOptions Options, typename Func, typename PreFunc, rule... Rules>
 	struct _sink_list {
-		OV_NO_UNIQUE_ADDRESS _list<Options, PreFunc, Rules...> list;
+		// NOTE: func must be declared before list. On MSVC, aggregate initialisation computes the
+		// offset of a member following a layout-empty [[msvc::no_unique_address]] member (_list has
+		// sizeof 1 due to std::tuple<> yet is treated as empty for layout), storing func one byte past
+		// where the layout model and event_process read it, corrupting the reference and crashing.
 		OV_NO_UNIQUE_ADDRESS Func func;
+		OV_NO_UNIQUE_ADDRESS _list<Options, PreFunc, Rules...> list;
 
 		auto event_generate_parsers(TraverseContext& ctx) {
 			return list.event_generate_parsers(ctx);

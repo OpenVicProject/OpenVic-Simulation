@@ -17,11 +17,7 @@
 #include "openvic-simulation/core/Typedefs.hpp"
 
 // For OpenVic::_detail::signal::make_shared
-#ifdef DEBUG_ENABLED
-	#include "openvic-simulation/core/memory/allocators/NewAllocator.hpp"
-#else
-	#include "openvic-simulation/core/memory/SmartPtr.hpp"
-#endif
+#include "openvic-simulation/core/memory/SmartPtr.hpp"
 
 // Based heavily on https://github.com/palacaze/sigslot and https://github.com/mousebyte/sigslot20
 
@@ -322,18 +318,11 @@ namespace OpenVic::_detail::signal {
 		return object_pointer<T>::get(t);
 	}
 
-	// Reduces compile-time at a slight cost of runtime performance
-#ifdef DEBUG_ENABLED
+	// previous iteration caused windows crash
 	template<typename B, typename D, typename... Args>
-	inline std::shared_ptr<B> make_shared(Args&&... args) {
-		return std::shared_ptr<B>(static_cast<B*>(memory::make_new<D>(std::forward<Args>(args)...)));
-	}
-#else
-	template<typename B, typename D, typename... Args>
-	inline std::shared_ptr<B> make_shared(Args&&... args) {
+	std::shared_ptr<B> make_shared(Args&&... args) {
 		return std::static_pointer_cast<B>(memory::make_shared<D>(std::forward<Args>(args)...));
 	}
-#endif
 
 	template<typename Signal>
 	struct signal_wrapper {

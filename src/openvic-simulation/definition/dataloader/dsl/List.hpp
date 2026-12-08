@@ -207,14 +207,14 @@ namespace OpenVic::dataloader::dsl {
 			static_assert(
 			    requires {
 				    _sink_list<Options, Func, PreIterateFunc, Rules...> {
-					    .list = { .rules = OV_MOV(rules), .pre_iterate_func = OV_MOV(pre_iterate_func) },
-					    .func = { OV_FWD(func) }
+					    .func = { OV_FWD(func) },
+					    .list = { .rules = OV_MOV(rules), .pre_iterate_func = OV_MOV(pre_iterate_func) }
 				    };
 			    }, "Requires #include \"openvic-simulation/definition/dataloader/dsl/ListSink.hpp\""
 			);
 
 			return _sink_list<Options, Func, PreIterateFunc, Rules...> {
-				.list = { .rules = OV_MOV(rules), .pre_iterate_func = OV_MOV(pre_iterate_func) }, .func = { OV_FWD(func) }
+				.func = { OV_FWD(func) }, .list = { .rules = OV_MOV(rules), .pre_iterate_func = OV_MOV(pre_iterate_func) }
 			};
 		}
 

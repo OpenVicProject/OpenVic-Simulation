@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstddef>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 
 #include <openvic-dataloader/v2script/AbstractSyntaxTree.hpp>
 
@@ -14,6 +16,27 @@
 namespace OpenVic::dataloader::dsl {
 	template<rule LeftRule, rule RightRule>
 	struct _assign;
+
+	namespace detail {
+		template<typename Sink, typename... Lhs>
+		struct combined_lhs_sink {
+			Sink sink;
+			std::tuple<std::decay_t<Lhs>...> lhs;
+
+			template<typename TraverseData, typename N2, typename... Rhs, std::size_t... I>
+			OV_ALWAYS_INLINE auto invoke(
+			    TraverseContext& ctx, TraverseData& data, N2 const* node, std::index_sequence<I...>, Rhs&&... rhs
+			) const {
+				return OV_FWD(sink)(ctx, data, node, OV_FWD(std::get<I>(lhs))..., OV_FWD(rhs)...);
+			}
+
+			template<typename TraverseData, typename N2, typename... Rhs>
+				requires invocable_sink_with<Sink, TraverseData, std::decay_t<Lhs>..., Rhs...>
+			OV_ALWAYS_INLINE auto operator()(TraverseContext& ctx, TraverseData& data, N2 const* node, Rhs&&... rhs) const {
+				return invoke(ctx, data, node, std::index_sequence_for<Lhs...>{}, OV_FWD(rhs)...);
+			}
+		};
+	}
 
 	template<typename T>
 	struct _as;
@@ -166,11 +189,9 @@ namespace OpenVic::dataloader::dsl {
 				    ctx,
 				    data,
 				    node->right(),
-				    [... lhs = OV_FWD(lhs),
-				     sink = OV_FWD(sink)]<typename N2>(TraverseContext& ctx, TraverseData& data, N2 const* node, auto&&... rhs)
-				    requires invocable_sink_with<decltype(sink), TraverseData, decltype(lhs)..., decltype(rhs)...>
-				    {
-					    return OV_FWD(sink)(ctx, data, node, OV_FWD(lhs)..., OV_FWD(rhs)...);
+				    detail::combined_lhs_sink<Sink, decltype(OV_FWD(lhs))...> {
+				        OV_FWD(sink),
+				        { OV_FWD(lhs)... }
 				    }
 				    );
 			}
