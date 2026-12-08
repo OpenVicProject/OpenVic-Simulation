@@ -53,7 +53,7 @@ namespace OpenVic::dataloader::diagnostic {
 
 	inline void expected_assign_statement(dsl::TraverseContext& ctx, ast::Node const* node) {
 		ctx.diagnostic.error(node)
-		    .with_message("Expected a assign statement, found {}", get_kind_name(node->kind()))
+		    .with_message("Expected an assign statement, found {}", get_kind_name(node->kind()))
 		    .with_code(code_type::EXPECT_NODE_ASSIGN_STATEMENT);
 	}
 
@@ -112,7 +112,7 @@ namespace OpenVic::dataloader::diagnostic {
 					    ctx.diagnostic.report(level, fv)
 					        .with_message("Duplicate key with value: [{}, {}]", fv->value().view(), fv2->value().view())
 					        .with_code(code_type::FOUND_DUPLICATE_KEY)
-					        .hint(prev_key)
+					        .item(level, prev_key)
 					        .with_message("previous key")
 					        .with_code(code_type::FOUND_DUPLICATE_KEY);
 					    return;
@@ -121,7 +121,7 @@ namespace OpenVic::dataloader::diagnostic {
 				    ctx.diagnostic.report(level, fv)
 				        .with_message("Duplicate key: {}", fv->value().view())
 				        .with_code(code_type::FOUND_DUPLICATE_KEY)
-				        .hint(prev_key)
+				        .item(level, prev_key)
 				        .with_message("previous key")
 				        .with_code(code_type::FOUND_DUPLICATE_KEY);
 			    }
@@ -130,7 +130,7 @@ namespace OpenVic::dataloader::diagnostic {
 			    ctx.diagnostic.report(level, node)
 			        .with_message("Duplicate node: {}", get_kind_name(node->kind()))
 			        .with_code(code_type::FOUND_DUPLICATE_NODE)
-			        .hint(prev_node)
+			        .item(level, prev_node)
 			        .with_message("previous node")
 			        .with_code(code_type::FOUND_DUPLICATE_NODE);
 		    }
@@ -138,6 +138,13 @@ namespace OpenVic::dataloader::diagnostic {
 	}
 
 	inline void found_duplicate_map_key(dsl::TraverseContext& ctx, ast::Node const* node, std::string_view key) {
+		if (node == nullptr) {
+			ctx.diagnostic.warning(nullptr)
+			    .with_message("Duplicate map key failed: {}", key)
+			    .with_code(code_type::FOUND_DUPLICATE_MAP_KEY);
+			return;
+		}
+
 		dryad::visit_node_all(
 		    node,
 		    [&](ast::AssignStatement const* as) {

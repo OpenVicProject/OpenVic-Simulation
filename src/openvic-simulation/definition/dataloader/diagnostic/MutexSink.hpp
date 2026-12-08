@@ -5,6 +5,7 @@
 #include <type_traits>
 
 #include "openvic-simulation/core/memory/SmartPtr.hpp"
+#include "openvic-simulation/core/Typedefs.hpp"
 #include "openvic-simulation/definition/dataloader/diagnostic/DiagnosticSink.hpp"
 
 namespace OpenVic::dataloader {
@@ -22,7 +23,8 @@ namespace OpenVic::dataloader {
 
 		template<typename... Args>
 		requires std::constructible_from<DiagnosticSinkT, Args...>
-		explicit MutexSink(Args&&... args) : _sink(memory::make_unique<sink_type>(std::forward<Args>(args)...)) {}
+		explicit MutexSink(Args&&... args)
+			: _sink(memory::make_unique<sink_type>(std::forward<Args>(args)...)) {}
 
 		~MutexSink() override = default;
 
@@ -53,7 +55,13 @@ namespace OpenVic::dataloader {
 
 	template<typename MutexT, std::derived_from<DiagnosticSink> DiagnosticSinkT = DiagnosticSink, typename... Args>
 	requires std::constructible_from<DiagnosticSinkT, Args...>
-	auto make_mutex_sink(Args&&... args) {
+	memory::unique_ptr<MutexSink<MutexT, DiagnosticSinkT>> make_mutex_sink(Args&&... args) {
 		return memory::make_unique<MutexSink<MutexT, DiagnosticSinkT>>(std::forward<Args>(args)...);
+	}
+
+	template<typename MutexT, std::derived_from<DiagnosticSink> DiagnosticSinkT = DiagnosticSink>
+	memory::unique_ptr<MutexSink<MutexT, DiagnosticSinkT>>
+	make_mutex_sink(typename MutexSink<MutexT, DiagnosticSinkT>::sink_pointer_type sink) {
+		return memory::make_unique<MutexSink<MutexT, DiagnosticSinkT>>(OV_MOV(sink));
 	}
 }

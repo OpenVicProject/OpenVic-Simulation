@@ -17,6 +17,67 @@ using namespace OpenVic::dataloader;
 
 DiagnosticBag::DiagnosticBag(ovdl::v2script::Parser const* parser) : _parser(parser) {}
 
+DiagnosticBag::DiagnosticBag(DiagnosticBag const& other) : _parser(other._parser) {
+	adopt_items_copy(other._diagnostics);
+}
+
+DiagnosticBag& DiagnosticBag::operator=(DiagnosticBag const& other) {
+	if (this != &other) {
+		_parser = other._parser;
+		_diagnostics.clear();
+		adopt_items_copy(other._diagnostics);
+	}
+	return *this;
+}
+
+DiagnosticBag::DiagnosticBag(DiagnosticBag&& other) : _parser(std::exchange(other._parser, nullptr)) {
+	adopt_items_move(other._diagnostics);
+}
+
+DiagnosticBag& DiagnosticBag::operator=(DiagnosticBag&& other) {
+	if (this != &other) {
+		_parser = std::exchange(other._parser, nullptr);
+		_diagnostics.clear();
+		adopt_items_move(other._diagnostics);
+	}
+	return *this;
+}
+
+void DiagnosticBag::adopt_items_copy(memory::colony<DiagnosticItem> const& source) {
+	memory::vector<std::pair<DiagnosticItem const*, DiagnosticItem*>> address_map;
+	address_map.reserve(source.size());
+	for (DiagnosticItem const& item : source) {
+		address_map.emplace_back(&item, &*_diagnostics.emplace(item));
+	}
+	rebind_adopted_items(address_map.data(), address_map.size());
+}
+
+void DiagnosticBag::adopt_items_move(memory::colony<DiagnosticItem>& source) {
+	memory::vector<std::pair<DiagnosticItem const*, DiagnosticItem*>> address_map;
+	address_map.reserve(source.size());
+	for (DiagnosticItem& item : source) {
+		address_map.emplace_back(&item, &*_diagnostics.emplace(OV_MOV(item)));
+	}
+	rebind_adopted_items(address_map.data(), address_map.size());
+	source.clear();
+}
+
+void DiagnosticBag::rebind_adopted_items(
+    std::pair<DiagnosticItem const*, DiagnosticItem*> const* address_map_first, size_t address_map_count
+) {
+	for (DiagnosticItem& item : _diagnostics) {
+		item._bag = this;
+		for (DiagnosticItem const*& related : item._related_items) {
+			for (size_t i = 0; i < address_map_count; ++i) {
+				if (address_map_first[i].first == related) {
+					related = address_map_first[i].second;
+					break;
+				}
+			}
+		}
+	}
+}
+
 DiagnosticItem& DiagnosticBag::fatal(ovdl::v2script::ast::Node const* node) {
 	return report(DiagnosticLevel::FATAL, node);
 }
@@ -52,41 +113,25 @@ DiagnosticItem& DiagnosticBag::_report(DiagnosticItem&& item) {
 }
 
 void DiagnosticBag::clear() {
-	_error_count = 0;
-	_warning_count = 0;
-	_fatal_error = false;
 	_diagnostics.clear();
 }
 
 void DiagnosticBag::sort() {
-	if (parser() == nullptr) {
-		_diagnostics.sort([](DiagnosticItem const& a, DiagnosticItem const& b) -> bool {
-			if (a.is_primary() != b.is_primary()) {
-				return a.is_primary();
-			}
-
-			if (a.level() != b.level() && a.level() > DiagnosticLevel::WARN && b.level() > DiagnosticLevel::WARN) {
-				return a.level() > b.level();
-			}
-
-			return false;
-		});
-	}
-
 	_diagnostics.sort([](DiagnosticItem const& a, DiagnosticItem const& b) -> bool {
 		if (a.is_primary() != b.is_primary()) {
 			return a.is_primary();
 		}
 
-		if (a.level() != b.level() && a.level() > DiagnosticLevel::WARN && b.level() > DiagnosticLevel::WARN) {
-			return a.level() > b.level();
+		const ovdl::FilePosition a_location = a.location();
+		const ovdl::FilePosition b_location = b.location();
+		if (a_location.start_line != b_location.start_line) {
+			return a_location.start_line < b_location.start_line;
+		}
+		if (a_location.start_column != b_location.start_column) {
+			return a_location.start_column < b_location.start_column;
 		}
 
-		if (a.location().start_line != b.location().start_line) {
-			return a.location().start_line < b.location().start_line;
-		}
-
-		return a.location().start_column < b.location().start_column;
+		return a.level() > b.level();
 	});
 }
 
@@ -198,13 +243,32 @@ OpenVic::memory::colony<DiagnosticItem> DiagnosticBag::diagnostics() && {
 }
 
 size_t DiagnosticBag::error_count() const {
-	return _error_count;
+	size_t count = 0;
+	for (DiagnosticItem const& item : _diagnostics) {
+		switch (item.level()) {
+		case DiagnosticLevel::FATAL: [[fallthrough]];
+		case DiagnosticLevel::ERROR: ++count; break;
+		default: break;
+		}
+	}
+	return count;
 }
 
 size_t DiagnosticBag::warning_count() const {
-	return _warning_count;
+	size_t count = 0;
+	for (DiagnosticItem const& item : _diagnostics) {
+		if (item.level() == DiagnosticLevel::WARN) {
+			++count;
+		}
+	}
+	return count;
 }
 
 bool DiagnosticBag::has_fatal_error() const {
-	return _fatal_error;
+	for (DiagnosticItem const& item : _diagnostics) {
+		if (item.level() == DiagnosticLevel::FATAL) {
+			return true;
+		}
+	}
+	return false;
 }

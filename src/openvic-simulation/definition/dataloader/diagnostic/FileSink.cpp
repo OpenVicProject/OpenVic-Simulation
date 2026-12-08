@@ -12,4 +12,7 @@ bool FileSink::can_render_style() const {
 
 void FileSink::render_to(memory_buffer_type& buf) {
 	fmt::print(_file, "{}", fmt::string_view { buf.data(), buf.size() });
+	if (std::ferror(_file)) {
+		_write_error = true;
+	}
 }

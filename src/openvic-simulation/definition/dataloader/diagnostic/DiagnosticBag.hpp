@@ -24,6 +24,11 @@ namespace OpenVic::dataloader {
 
 		DiagnosticBag(ovdl::v2script::Parser const* parser);
 
+		DiagnosticBag(DiagnosticBag const& other);
+		DiagnosticBag& operator=(DiagnosticBag const& other);
+		DiagnosticBag(DiagnosticBag&& other);
+		DiagnosticBag& operator=(DiagnosticBag&& other);
+
 		DiagnosticItem& fatal(ovdl::v2script::ast::Node const* node) OV_LIFETIME_BOUND;
 		DiagnosticItem& error(ovdl::v2script::ast::Node const* node) OV_LIFETIME_BOUND;
 		DiagnosticItem& warning(ovdl::v2script::ast::Node const* node) OV_LIFETIME_BOUND;
@@ -80,11 +85,13 @@ namespace OpenVic::dataloader {
 	private:
 		memory::colony<DiagnosticItem> _diagnostics;
 		ovdl::v2script::Parser const* _parser;
-		size_t _error_count = 0;
-		size_t _warning_count = 0;
-		bool _fatal_error = false;
 
 		DiagnosticItem& _report(DiagnosticItem&& item) OV_LIFETIME_BOUND;
+
+		void adopt_items_copy(memory::colony<DiagnosticItem> const& source);
+		void adopt_items_move(memory::colony<DiagnosticItem>& source);
+		void rebind_adopted_items(std::pair<DiagnosticItem const*, DiagnosticItem*> const* address_map_first,
+		                          size_t address_map_count);
 
 		template<bool IsParserNullptr>
 		void log_to_impl(spdlog::logger* logger) const;

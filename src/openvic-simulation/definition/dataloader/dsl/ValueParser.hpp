@@ -60,10 +60,6 @@ namespace OpenVic::dataloader {
 					return false;
 				}
 
-				if (!result) {
-					return false;
-				}
-
 				out = OV_MOV(*result);
 				return true;
 			}
@@ -113,9 +109,9 @@ namespace OpenVic::dataloader {
 	template<>
 	struct ValueParser<fixed_point_t> {
 		template<typename TraverseData, typename Node>
-		static auto parse(
+		auto parse(
 		    dsl::TraverseContext& ctx, TraverseData& data, Node const* value, type_safe::optional_ref<fixed_point_t> in_out
-		) {
+		) const {
 			std::string_view sv;
 			if (!data.template parser_for<std::string_view>().parse(ctx, data, value, type_safe::opt_ref(sv))) {
 				return false;

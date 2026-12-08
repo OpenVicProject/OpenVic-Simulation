@@ -48,8 +48,8 @@ void TextSink::consume(DiagnosticItem const& item) {
 
 	if (item.is_primary()) {
 		for (DiagnosticItem const* subitem : item.related_items()) {
-			bool is_filepath_same = subitem->filepath() != item.filepath();
-			if (is_filepath_same) {
+			bool is_filepath_different = subitem->filepath() != item.filepath();
+			if (is_filepath_different) {
 				open_file(subitem->filepath());
 				render_filepath(*subitem, buf);
 			}
@@ -305,7 +305,7 @@ void TextSink::render_level(DiagnosticItem const& item, memory_buffer_type& buf)
 		case DiagnosticLevel::INFO:  render_formatted_text(buf, fmt::emphasis::bold | get_style_for(item), "info: "); break;
 		case DiagnosticLevel::HINT:  render_formatted_text(buf, fmt::emphasis::bold | get_style_for(item), "hint: "); break;
 		case DiagnosticLevel::SUGGEST:
-			render_formatted_text(buf, fmt::emphasis::bold | get_style_for(item), "suggest: ");
+			render_formatted_text(buf, fmt::emphasis::bold | get_style_for(item), "suggestion: ");
 			break;
 		}
 		return;
@@ -329,7 +329,7 @@ void TextSink::render_level(DiagnosticItem const& item, memory_buffer_type& buf)
 		render_formatted_text(buf, fmt::emphasis::bold | get_style_for(item), "hint {}: ", item.diagnostic_code());
 		break;
 	case DiagnosticLevel::SUGGEST:
-		render_formatted_text(buf, fmt::emphasis::bold | get_style_for(item), "suggest {}: ", item.diagnostic_code());
+		render_formatted_text(buf, fmt::emphasis::bold | get_style_for(item), "suggestion {}: ", item.diagnostic_code());
 		break;
 	}
 }
@@ -376,6 +376,9 @@ static code_point_result parse_code_point(TextSink::text_iterator begin, TextSin
 	} else if ((first & ~payload_lead2) == pattern_lead2) {
 		++begin;
 
+		if (begin == end) {
+			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
+		}
 		auto second = uchar_t(*begin);
 		if ((second & ~payload_cont) != pattern_cont) {
 			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
@@ -395,12 +398,18 @@ static code_point_result parse_code_point(TextSink::text_iterator begin, TextSin
 	} else if ((first & ~payload_lead3) == pattern_lead3) {
 		++begin;
 
+		if (begin == end) {
+			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
+		}
 		auto second = uchar_t(*begin);
 		if ((second & ~payload_cont) != pattern_cont) {
 			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
 		}
 		++begin;
 
+		if (begin == end) {
+			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
+		}
 		auto third = uchar_t(*begin);
 		if ((third & ~payload_cont) != pattern_cont) {
 			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
@@ -424,18 +433,27 @@ static code_point_result parse_code_point(TextSink::text_iterator begin, TextSin
 	} else if ((first & ~payload_lead4) == pattern_lead4) {
 		++begin;
 
+		if (begin == end) {
+			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
+		}
 		auto second = uchar_t(*begin);
 		if ((second & ~payload_cont) != pattern_cont) {
 			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
 		}
 		++begin;
 
+		if (begin == end) {
+			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
+		}
 		auto third = uchar_t(*begin);
 		if ((third & ~payload_cont) != pattern_cont) {
 			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
 		}
 		++begin;
 
+		if (begin == end) {
+			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
+		}
 		auto fourth = uchar_t(*begin);
 		if ((fourth & ~payload_cont) != pattern_cont) {
 			return { {}, code_point_result::error_t::MISSING_TRAILING, begin };
@@ -591,7 +609,9 @@ bool TextSink::open_file(std::string_view filepath) {
 
 	std::error_code ec;
 	uintmax_t size = std::filesystem::file_size(filepath, ec);
-	if (size < 1) {
+	// On some platforms (e.g. macOS/libc++) file_size() returns UINT64_MAX with `ec` set on
+	// failure rather than 0, so the error code must be checked
+	if (ec || size < 1) {
 		return false;
 	}
 
@@ -600,7 +620,7 @@ bool TextSink::open_file(std::string_view filepath) {
 	std::FILE* file;
 	{
 		memory::string path { filepath };
-		file = std::fopen(path.c_str(), "r+");
+		file = std::fopen(path.c_str(), "rb");
 		if (!file) {
 			file_content.resize(1);
 			return false;

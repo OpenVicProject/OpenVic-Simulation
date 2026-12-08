@@ -21,14 +21,6 @@ DiagnosticItem::DiagnosticItem(DiagnosticBag& bag, ovdl::FilePosition location) 
 
 DiagnosticItem& DiagnosticItem::with_level(DiagnosticLevel level) {
 	_level = level;
-	if (_bag != nullptr) {
-		switch (_level) {
-		case DiagnosticLevel::FATAL: _bag->_fatal_error = true; [[fallthrough]];
-		case DiagnosticLevel::ERROR: _bag->_error_count++; break;
-		case DiagnosticLevel::WARN:  _bag->_warning_count++; break;
-		default:                     break;
-		}
-	}
 	return *this;
 }
 
