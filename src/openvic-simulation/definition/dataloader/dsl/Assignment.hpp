@@ -166,11 +166,13 @@ namespace OpenVic::dataloader::dsl {
 				    ctx,
 				    data,
 				    node->right(),
-				    [... lhs = OV_FWD(lhs),
-				     sink = OV_FWD(sink)]<typename N2>(TraverseContext& ctx, TraverseData& data, N2 const* node, auto&&... rhs)
-				    requires invocable_sink_with<decltype(sink), TraverseData, decltype(lhs)..., decltype(rhs)...>
+				    [... lhs_values = OV_FWD(lhs),
+				     sink = OV_FWD(sink)]<typename N2>(
+				        TraverseContext& ctx, TraverseData& data, N2 const* node, auto&&... rhs
+				    ) mutable
+				    requires invocable_sink_with<decltype(sink), TraverseData, decltype(lhs_values)..., decltype(rhs)...>
 				    {
-					    return OV_FWD(sink)(ctx, data, node, OV_FWD(lhs)..., OV_FWD(rhs)...);
+					    return OV_FWD(sink)(ctx, data, node, OV_FWD(lhs_values)..., OV_FWD(rhs)...);
 				    }
 				    );
 			}
