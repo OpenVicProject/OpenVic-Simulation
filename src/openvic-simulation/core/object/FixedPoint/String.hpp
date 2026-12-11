@@ -150,6 +150,9 @@ namespace OpenVic::fp {
 			// Non-empty integer part, may be negative
 			int64_t parsed_value = 0;
 			from_chars = string_to_int64(begin, dot_pointer, parsed_value);
+			if (from_chars.ec == std::errc{} && from_chars.ptr != dot_pointer) {
+				from_chars.ec = std::errc::invalid_argument;
+			}
 			if (from_chars.ec == std::errc{}) {
 				if (parsed_value > std::numeric_limits<int32_t>::max()) {
 					from_chars.ec = std::errc::value_too_large;
@@ -170,23 +173,38 @@ namespace OpenVic::fp {
 			if (fraction_begin && *fraction_begin == '-') {
 				from_chars = { fraction_begin, std::errc::invalid_argument };
 			} else {
-				end = end - fraction_begin > fixed_point_t::PRECISION ? fraction_begin + fixed_point_t::PRECISION : end;
-				uint64_t parsed_value;
-				from_chars = string_to_uint64(fraction_begin, end, parsed_value);
-				if (from_chars.ec == std::errc{}) {
-					for (ptrdiff_t remaining_shift = fixed_point_t::PRECISION - (end - fraction_begin); remaining_shift > 0; remaining_shift--) {
-						parsed_value *= 10;
+				char const* const fraction_limit =
+				    end - fraction_begin > fixed_point_t::PRECISION ? fraction_begin + fixed_point_t::PRECISION : end;
+				bool trailing_garbage = false;
+				for (char const* scan = fraction_limit; scan != end; ++scan) {
+					if (*scan < '0' || *scan > '9') {
+						trailing_garbage = true;
+						break;
 					}
-					uint64_t decimal = OpenVic::pow(static_cast<uint64_t>(10), fixed_point_t::PRECISION);
-					int64_t ret = 0;
-					for (int i = fixed_point_t::PRECISION - 1; i >= 0; --i) {
-						decimal >>= 1;
-						if (parsed_value >= decimal) {
-							parsed_value -= decimal;
-							ret |= 1 << i;
+				}
+				if (trailing_garbage) {
+					from_chars = { fraction_limit, std::errc::invalid_argument };
+				} else {
+					uint64_t parsed_value;
+					from_chars = string_to_uint64(fraction_begin, fraction_limit, parsed_value);
+					if (from_chars.ec == std::errc{} && from_chars.ptr != fraction_limit) {
+						from_chars.ec = std::errc::invalid_argument;
+					}
+					if (from_chars.ec == std::errc{}) {
+						for (ptrdiff_t remaining_shift = fixed_point_t::PRECISION - (fraction_limit - fraction_begin); remaining_shift > 0; remaining_shift--) {
+							parsed_value *= 10;
 						}
+						uint64_t decimal = OpenVic::pow(static_cast<uint64_t>(10), fixed_point_t::PRECISION);
+						int64_t ret = 0;
+						for (int i = fixed_point_t::PRECISION - 1; i >= 0; --i) {
+							decimal >>= 1;
+							if (parsed_value >= decimal) {
+								parsed_value -= decimal;
+								ret |= 1 << i;
+							}
+						}
+						adder = fixed_point_t::parse_raw(ret);
 					}
-					adder = fixed_point_t::parse_raw(ret);
 				}
 			}
 
