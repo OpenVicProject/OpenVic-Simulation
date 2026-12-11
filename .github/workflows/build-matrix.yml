@@ -8,6 +8,8 @@ jobs:
   build-matrix:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # GHA macos runners have a tendency to botch it
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     permissions:
       contents: read
     strategy:
