@@ -151,6 +151,25 @@ TEST_CASE("fixed_point_t Parse methods", "[fixed_point_t][fixed_point_t-parse]")
 		std::errc {}
 	);
 	CHECK(fp == 4.5432_a);
+
+	// Trailing garbage and partial parses are rejected rather than silently truncated or accepted.
+	for (std::string_view garbage : { "1.2x"sv, "1x"sv, "2x"sv, "1-"sv, "1.00000000000000005x"sv }) {
+		fixed_point_t parsed = fixed_point_t::_0;
+		CHECK(
+			fp::from_chars(parsed, garbage.data(), garbage.data() + garbage.size()).ec ==
+			std::errc::invalid_argument
+		);
+		CHECK(parsed == 0.0_a); // the output is left untouched when parsing fails
+	}
+
+	// Fractions longer than PRECISION truncate to the first PRECISION digits and still parse.
+	static constexpr std::string_view truncated_str = "1.00000000000000005"sv;
+	fixed_point_t truncated = fixed_point_t::_0;
+	CHECK(
+		fp::from_chars(truncated, truncated_str.data(), truncated_str.data() + truncated_str.size()).ec ==
+		std::errc {}
+	);
+	CHECK(truncated == 1);
 }
 
 TEST_CASE("fixed_point_t string methods", "[fixed_point_t][fixed_point_t-string]") {
