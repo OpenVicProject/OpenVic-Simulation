@@ -1,6 +1,8 @@
 #include "CountryRelation.hpp"
 
+#include <algorithm>
 #include <cassert>
+#include <cstdint>
 
 #include "openvic-simulation/country/CountryInstance.hpp"
 
@@ -331,6 +333,16 @@ bool CRM::set_influence_with(CountryInstance* country, CountryInstance const* re
 
 decltype(CRM::influence)::values_container_type const& CRM::get_influence_with_values() const {
 	return influence.values_container();
+}
+
+bool CRM::change_influence_with(CountryInstance* country, CountryInstance const* recipient, int32_t delta) {
+	if (country == nullptr || recipient == nullptr) {
+		return false;
+	}
+	const int32_t maximum = static_cast<int32_t>(influence_value_type::get_max_value());
+	const int32_t current = static_cast<int32_t>(static_cast<uint16_t>(get_influence_with(country, recipient)));
+	const int32_t target = std::clamp(current + delta, 0, maximum);
+	return set_influence_with(country, recipient, influence_value_type { static_cast<uint16_t>(target) });
 }
 
 influence_priority_value_type CRM::get_influence_priority_with( //

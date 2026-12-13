@@ -637,6 +637,47 @@ bool CountryInstance::remove_accepted_culture(Culture const& item_to_remove) {
 	return true;
 }
 
+bool CountryInstance::set_script_variable(std::string_view name, fixed_point_t value) {
+	if (name.empty()) {
+		return false;
+	}
+	script_variables[memory::string { name }] = value;
+	return true;
+}
+
+void CountryInstance::add_prestige(fixed_point_t delta) {
+	prestige.set(prestige.get_untracked() + delta);
+}
+
+void CountryInstance::add_money(fixed_point_t delta) {
+	cash_stockpile += delta;
+}
+
+void CountryInstance::set_plurality(fixed_point_t value) {
+	plurality.set(std::clamp(value, fixed_point_t { 0 }, fixed_point_t { 100 }));
+}
+
+bool CountryInstance::set_upper_house_proportion(Ideology const& ideology, fixed_point_t proportion) {
+	fixed_point_t& current = upper_house_proportion_by_ideology.at(ideology);
+	current = std::clamp(proportion, fixed_point_t { 0 }, fixed_point_t { 1 });
+	return true;
+}
+
+void CountryInstance::add_infamy(fixed_point_t delta) {
+	infamy.set(infamy.get_untracked() + delta);
+}
+
+bool CountryInstance::add_event_modifier(Modifier const& modifier, Date expiry_date) {
+	event_modifiers.emplace_back(modifier, expiry_date);
+	return true;
+}
+
+bool CountryInstance::remove_event_modifier(Modifier const& modifier) {
+	return std::erase_if(event_modifiers, [&modifier](ModifierInstance const& instance) -> bool {
+		return instance.get_modifier() == &modifier;
+	}) > 0;
+}
+
 bool CountryInstance::set_ruling_party(CountryParty const& new_ruling_party) {
 	if (ruling_party.get_untracked() != &new_ruling_party) {
 		ruling_party.set(&new_ruling_party);

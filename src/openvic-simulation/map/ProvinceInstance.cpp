@@ -198,6 +198,15 @@ bool ProvinceInstance::add_pop_vec(
 	}
 }
 
+Pop* ProvinceInstance::add_pop(PopBase const& pop, PopDeps const& pop_deps) {
+	if (province_definition.is_water()) {
+		spdlog::error_s("Trying to add pop to water province {}", *this);
+		return nullptr;
+	}
+	reserve_more(pops, 1);
+	return &*pops.emplace(*this, pop, pop_deps, ++last_pop_id);
+}
+
 size_t ProvinceInstance::get_pop_count() const {
 	return pops.size();
 }
@@ -206,6 +215,12 @@ size_t ProvinceInstance::get_pop_count() const {
  * MAP-65, MAP-68, MAP-70, MAP-234
  */
 void ProvinceInstance::_update_pops(MilitaryDefines const& military_defines) {
+	/* Pops emptied by a script effect (`reduce_pop`/`move_pop`) are pruned here, where the caches are
+	 * rebuilt anyway. */
+	std::erase_if(pops, [](Pop const& pop) -> bool {
+		return type_safe::get(pop.get_size()) == 0;
+	});
+
 	clear_pops_aggregate();
 
 	has_unaccepted_pops = false;
@@ -231,6 +246,74 @@ void ProvinceInstance::_update_pops(MilitaryDefines const& military_defines) {
 	}
 
 	normalise_pops_aggregate();
+}
+
+bool ProvinceInstance::add_event_modifier(Modifier const& modifier, Date expiry_date) {
+	event_modifiers.emplace_back(modifier, expiry_date);
+	return true;
+}
+
+bool ProvinceInstance::remove_event_modifier(Modifier const& modifier) {
+	return std::erase_if(event_modifiers, [&modifier](ModifierInstance const& instance) -> bool {
+		return instance.get_modifier() == &modifier;
+	}) > 0;
+}
+
+size_t ProvinceInstance::reduce_pops(fixed_point_t keep_ratio) {
+	size_t removed = 0;
+	for (memory::colony<Pop>::iterator iterator = pops.begin(); iterator != pops.end();) {
+		if (!iterator->reduce_size(keep_ratio)) {
+			++iterator;
+			continue;
+		}
+		if (type_safe::get(iterator->get_size()) == 0) {
+			iterator = pops.erase(iterator);
+			++removed;
+		} else {
+			++iterator;
+		}
+	}
+	return removed;
+}
+
+void ProvinceInstance::refresh_pops(MilitaryDefines const& military_defines) {
+	_update_pops(military_defines);
+}
+
+bool ProvinceInstance::transfer_pop(Pop& pop, ProvinceInstance& target, PopDeps const& pop_deps) {
+	const PopBase& base = pop;
+	Pop* const moved = target.add_pop(base, pop_deps);
+	if (moved == nullptr) {
+		return false;
+	}
+	moved->copy_supporter_distributions_from(pop);
+	moved->update_location_based_attributes();
+	/* Empty the source pop instead of erasing it: this runs inside pop-scope iteration, so other
+	 * children of the same body may still hold the pointer. `refresh_pops` prunes it. */
+	return pop.reduce_size(fixed_point_t { 0 });
+}
+
+void ProvinceInstance::change_life_rating(int32_t delta) {
+	/* life_rating_t is an int8 strong typedef; clamp to the province-sensible 0-100 range. */
+	const int32_t current = static_cast<int32_t>(type_safe::get(life_rating));
+	life_rating = life_rating_t { static_cast<int8_t>(std::clamp(current + delta, 0, 100)) };
+}
+
+bool ProvinceInstance::change_building_level(std::string_view building_identifier, int32_t delta) {
+	for (BuildingInstance const& const_building : get_buildings()) {
+		if (const_building.get_identifier() != building_identifier) {
+			continue;
+		}
+		/* The buildings live in this non-const instance; the span getter only exposes const views. */
+		BuildingInstance& building = const_cast<BuildingInstance&>(const_building);
+		const int32_t current = static_cast<int32_t>(type_safe::get(building.get_level()));
+		/* set_level clamps to [0, building_type.max_level]; clamp to the int16 range first. */
+		building.set_level(
+			building_level_t { static_cast<int16_t>(std::clamp<int32_t>(current + delta, 0, 32767)) }
+		);
+		return true;
+	}
+	return false;
 }
 
 void ProvinceInstance::update_modifier_sum(Date today, StaticModifierCache const& static_modifier_cache) {

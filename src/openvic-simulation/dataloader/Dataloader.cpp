@@ -134,6 +134,16 @@ fs::path Dataloader::lookup_image_file(std::string_view path) const {
 	return lookup_file(path);
 }
 
+fs::path Dataloader::get_relative_path(fs::path const& file) const {
+	for (fs::path const& root : roots) {
+		const fs::path relative = file.lexically_relative(root);
+		if (!relative.empty() && *relative.begin() != "..") {
+			return relative;
+		}
+	}
+	return file;
+}
+
 bool Dataloader::should_ignore_path(fs::path const& path, path_span_t replace_paths) const {
 	bool ignore = false;
 	for (fs::path const& replace_path : replace_paths) {
@@ -566,7 +576,9 @@ bool Dataloader::_load_decisions(DefinitionManager& definition_manager) {
 	bool ret = apply_to_files(
 		lookup_files_in_dir(decisions_directory, ".txt"),
 		[this, &decision_manager](fs::path const& file) -> bool {
-			return decision_manager.load_decision_file(parse_defines_cached(file).get_file_node());
+			return decision_manager.load_decision_file(
+				parse_defines_cached(file).get_file_node(), get_relative_path(file).generic_string()
+			);
 		}
 	);
 
@@ -734,7 +746,8 @@ bool Dataloader::_load_events(DefinitionManager& definition_manager) {
 		lookup_files_in_dir(events_directory, ".txt"),
 		[this, &definition_manager](fs::path const& file) -> bool {
 			return definition_manager.get_event_manager().load_event_file(
-				definition_manager.get_politics_manager().get_issue_manager(), parse_defines_cached(file).get_file_node()
+				definition_manager.get_politics_manager().get_issue_manager(), parse_defines_cached(file).get_file_node(),
+				get_relative_path(file).generic_string()
 			);
 		}
 	);
@@ -1187,6 +1200,10 @@ bool Dataloader::load_defines(
 	}
 	if (!definition_manager.get_script_manager().get_condition_manager().setup_conditions(definition_manager)) {
 		spdlog::critical_s("Failed to set up conditions!");
+		ret = false;
+	}
+	if (!definition_manager.get_script_manager().get_effect_manager().setup_effects(definition_manager)) {
+		spdlog::critical_s("Failed to set up effects!");
 		ret = false;
 	}
 

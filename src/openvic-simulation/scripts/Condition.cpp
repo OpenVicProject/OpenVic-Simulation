@@ -15,17 +15,17 @@ using enum identifier_type_t;
 Condition::Condition(
 	std::string_view new_identifier, value_type_t new_value_type, scope_type_t new_scope,
 	scope_type_t new_scope_change, identifier_type_t new_key_identifier_type,
-	identifier_type_t new_value_identifier_type
+	identifier_type_t new_value_identifier_type, condition_evaluator_t new_evaluator
 ) : HasIdentifier { new_identifier }, value_type { new_value_type }, scope { new_scope },
 	scope_change { new_scope_change }, key_identifier_type { new_key_identifier_type },
-	value_identifier_type { new_value_identifier_type } {}
+	value_identifier_type { new_value_identifier_type }, evaluator { new_evaluator } {}
 
 ConditionNode::ConditionNode(
 	Condition const* new_condition, value_t&& new_value, bool new_valid,
 	HasIdentifier const* new_condition_key_item,
 	HasIdentifier const* new_condition_value_item
 ) : condition { new_condition }, value { std::move(new_value) }, valid { new_valid },
-	condition_key_item { new_condition_key_item }, condition_value_item { new_condition_key_item } {}
+	condition_key_item { new_condition_key_item }, condition_value_item { new_condition_value_item } {}
 
 bool ConditionManager::add_condition(
 	std::string_view identifier, value_type_t value_type, scope_type_t scope, scope_type_t scope_change,
@@ -65,7 +65,8 @@ bool ConditionManager::add_condition(
 
 	return conditions.emplace_item(
 		identifier,
-		identifier, value_type,	scope, scope_change, key_identifier_type, value_identifier_type
+		identifier, value_type, scope, scope_change, key_identifier_type, value_identifier_type,
+		resolve_condition_evaluator(identifier, key_identifier_type)
 	);
 }
 
@@ -92,6 +93,14 @@ bool ConditionManager::setup_conditions(DefinitionManager const& definition_mana
 	ret &= add_condition("cultural_union", GROUP, COUNTRY, COUNTRY);
 	ret &= add_condition("overlord", GROUP, COUNTRY, COUNTRY);
 	ret &= add_condition("owner", GROUP, COUNTRY, COUNTRY);
+	ret &= add_condition("random_core", GROUP, COUNTRY, PROVINCE);
+	ret &= add_condition("random_greater_power", GROUP, COUNTRY, COUNTRY);
+	ret &= add_condition("random_neighbor_country", GROUP, COUNTRY, COUNTRY);
+	ret &= add_condition("random_owned_province", GROUP, COUNTRY, PROVINCE);
+	ret &= add_condition("random_pop", GROUP, COUNTRY, POP);
+	ret &= add_condition("random_sphere_member", GROUP, COUNTRY, COUNTRY);
+	ret &= add_condition("random_state", GROUP, COUNTRY, STATE);
+	ret &= add_condition("random_substate", GROUP, COUNTRY, COUNTRY);
 	ret &= add_condition("sphere_owner", GROUP, COUNTRY, COUNTRY);
 	ret &= add_condition("war_countries", GROUP, COUNTRY, COUNTRY);
 
@@ -113,6 +122,7 @@ bool ConditionManager::setup_conditions(DefinitionManager const& definition_mana
 	/* Global Conditions */
 	ret &= add_condition("year", INTEGER, COUNTRY);
 	ret &= add_condition("month", INTEGER, COUNTRY);
+	ret &= add_condition("day", INTEGER, COUNTRY);
 	ret &= add_condition("has_global_flag", IDENTIFIER, COUNTRY,  NO_SCOPE, NO_IDENTIFIER, GLOBAL_FLAG);
 	ret &= add_condition("is_canal_enabled", INTEGER, COUNTRY);
 	ret &= add_condition("always", BOOLEAN, COUNTRY);
@@ -274,6 +284,7 @@ bool ConditionManager::setup_conditions(DefinitionManager const& definition_mana
 	ret &= add_condition("unit_has_leader", BOOLEAN, COUNTRY);
 	ret &= add_condition("unit_in_battle", BOOLEAN, COUNTRY);
 	ret &= add_condition("upper_house", COMPLEX, COUNTRY);
+	ret &= add_condition("dominant_issue", COMPLEX, COUNTRY, NO_SCOPE, NO_IDENTIFIER, PARTY_POLICY);
 	ret &= add_condition("vassal_of", IDENTIFIER, COUNTRY, NO_SCOPE, NO_IDENTIFIER, COUNTRY_TAG);
 	ret &= add_condition("war", BOOLEAN, COUNTRY);
 	ret &= add_condition("war_exhaustion", REAL, COUNTRY);
@@ -527,6 +538,20 @@ callback_t<std::string_view> ConditionManager::expect_parse_identifier(
 	};
 }
 
+bool ConditionManager::resolve_identifier(
+	DefinitionManager const& definition_manager, identifier_type_t identifier_type,
+	std::string_view identifier, HasIdentifier const*& item
+) const {
+	item = nullptr;
+	return expect_parse_identifier(
+		definition_manager, identifier_type,
+		[&item](HasIdentifier const* identified) -> bool {
+			item = identified;
+			return true;
+		}
+	)(identifier);
+}
+
 node_callback_t ConditionManager::expect_condition_node(
 	DefinitionManager const& definition_manager, Condition const& condition, scope_type_t current_scope,
 	scope_type_t this_scope, scope_type_t from_scope, callback_t<ConditionNode&&> callback
@@ -605,9 +630,13 @@ node_callback_t ConditionManager::expect_condition_node(
 			) -> void {
 				std::string_view pair_identifier {};
 				fixed_point_t pair_value = 0;
+				/* `factor` is a sibling key inside mean-time-to-happen modifier blocks and is consumed by
+				 * the ConditionalWeight parser; tolerate it here so pair-shaped conditions parse there. */
+				fixed_point_t ignored_factor = 0;
 				ret |= expect_dictionary_keys(
 					identifier_key, ONE_EXACTLY, expect_identifier_or_string(assign_variable_callback(pair_identifier)),
-					value_key, ONE_EXACTLY, expect_fixed_point(assign_variable_callback(pair_value))
+					value_key, ONE_EXACTLY, expect_fixed_point(assign_variable_callback(pair_value)),
+					"factor", ZERO_OR_ONE, expect_fixed_point(assign_variable_callback(ignored_factor))
 				)(node);
 				if (ret) {
 					value = ConditionNode::identifier_real_t { pair_identifier, pair_value };
@@ -634,6 +663,17 @@ node_callback_t ConditionManager::expect_condition_node(
 				expect_pair("type", "value"); // { type = [poptype] value = x }
 			} else if (identifier == "upper_house") {
 				expect_pair("ideology", "value"); // { ideology = name value = 0.x }
+			} else if (identifier == "dominant_issue") {
+				/* { value = <party policy> [factor = <mtth modifier factor>] } */
+				std::string_view dominant_policy {};
+				fixed_point_t ignored_factor = 0;
+				ret |= expect_dictionary_keys(
+					"value", ONE_EXACTLY, expect_identifier_or_string(assign_variable_callback(dominant_policy)),
+					"factor", ZERO_OR_ONE, expect_fixed_point(assign_variable_callback(ignored_factor))
+				)(node);
+				if (ret) {
+					value = ConditionNode::identifier_real_t { dominant_policy, fixed_point_t { 0 } };
+				}
 			} else if (identifier == "work_available") {
 				// { worker = [type] }
 				std::string_view worker {};

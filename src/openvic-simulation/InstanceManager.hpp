@@ -10,6 +10,8 @@
 #include "openvic-simulation/country/CountryInstanceDeps.hpp"
 #include "openvic-simulation/country/CountryInstanceManager.hpp"
 #include "openvic-simulation/diplomacy/CountryRelation.hpp"
+#include "openvic-simulation/diplomacy/CrisisManager.hpp"
+#include "openvic-simulation/diplomacy/WarInstanceManager.hpp"
 #include "openvic-simulation/economy/GoodInstance.hpp"
 #include "openvic-simulation/economy/production/ArtisanalProducerDeps.hpp"
 #include "openvic-simulation/economy/production/ResourceGatheringOperationDeps.hpp"
@@ -23,6 +25,7 @@
 #include "openvic-simulation/politics/PoliticsInstanceManager.hpp"
 #include "openvic-simulation/population/PopDeps.hpp"
 #include "openvic-simulation/population/PopsAggregateDeps.hpp"
+#include "openvic-simulation/scripts/ScriptRuntime.hpp"
 #include "openvic-simulation/types/FlagStrings.hpp"
 #include "openvic-simulation/utility/ThreadPool.hpp"
 
@@ -48,7 +51,7 @@ namespace OpenVic {
 		ArtisanalProducerDeps artisanal_producer_deps;
 		CountryInstanceDeps country_instance_deps;
 		PopsAggregateDeps pops_aggregate_deps;
-		PopDeps pop_deps;
+		PopDeps PROPERTY_REF(pop_deps);
 		ResourceGatheringOperationDeps rgo_deps;
 		ProvinceInstanceDeps province_instance_deps;
 
@@ -62,6 +65,9 @@ namespace OpenVic {
 		MapInstance PROPERTY_REF(map_instance);
 		SimulationClock PROPERTY_REF(simulation_clock);
 		ConsoleInstance PROPERTY_REF(console_instance);
+		ScriptRuntime PROPERTY_REF(script_runtime);
+		WarInstanceManager PROPERTY_REF(war_instance_manager);
+		CrisisManager PROPERTY_REF(crisis_manager);
 
 		bool PROPERTY_CUSTOM_PREFIX(game_instance_setup, is, false);
 		bool PROPERTY_CUSTOM_PREFIX(game_session_started, is, false);

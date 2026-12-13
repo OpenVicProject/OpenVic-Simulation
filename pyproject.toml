@@ -25,7 +25,7 @@ files.extend-exclude = [".mailmap", "*.gitignore", "*.po", "*.pot", "*.rc"]
 default.extend-ignore-re = [
 	"(?Rm)^.*(#|//)\\s*paradox typo$",                                   # Single line check disable (Paradox Typo)
 	"(?Rm)^.*(#|//)\\s*spellchecker:disable-line$",                      # Single line check disable
-	"(?s)(#|//)\\s*spellchecker:off.*?\\n\\s*(#|//)\\s*spellchecker:on", # Multiline check disable with // spellchecker:off // spellchecker:on (can also use #)
+	"(?s)(#|//|<!--)\\s*spellchecker:off.*?\\n\\s*(#|//|<!--)\\s*spellchecker:on", # Multiline check disable with // spellchecker:off // spellchecker:on (can also use # or HTML comments)
 	"(?s)(/\\*)\\s*spellchecker:off.*?\\s*spellchecker:on\\s*(\\*/)",    # Multiline check disable with /* spellchecker:off ... spellchecker:on */
 ]
 
