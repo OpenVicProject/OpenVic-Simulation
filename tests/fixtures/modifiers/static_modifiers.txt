@@ -1,0 +1,45 @@
+very_easy_player = {}
+easy_player = {}
+hard_player = {}
+very_hard_player = {}
+very_easy_ai = {}
+easy_ai = {}
+hard_ai = {}
+very_hard_ai = {}
+
+war = {
+	tax_efficiency = 2
+}
+peace = {}
+disarming = {}
+war_exhaustion = {}
+badboy = {}
+debt_default_to = {}
+great_power = {}
+second_power = {}
+civ_nation = {}
+unciv_nation = {}
+average_literacy = {}
+plurality = {}
+total_occupation = {}
+total_blockaded = {}
+
+bad_debter = {}
+in_bankrupcy = {} # paradox typo
+generalised_debt_default = {}
+
+base_values = {}
+
+overseas = {}
+coastal = {}
+non_coastal = {}
+coastal_sea = {}
+sea_zone = {}
+land_province = {}
+blockaded = {}
+no_adjacent_controlled = {}
+core = {}
+has_siege = {}
+occupied = {}
+nationalism = {}
+infrastructure = {}

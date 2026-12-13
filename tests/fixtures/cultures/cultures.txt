@@ -1,0 +1,10 @@
+test_group = {
+	leader = test_leader
+	unit = anglosaxon
+	test_culture = {
+		color = { 255 0 0 }
+		first_names = { "John" }
+		last_names = { "Smith" }
+		radicalism = 1
+	}
+}

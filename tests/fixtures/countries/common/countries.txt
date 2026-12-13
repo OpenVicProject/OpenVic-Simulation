@@ -1,0 +1,2 @@
+TST = "countries/test.txt"
+OTH = "countries/other.txt"

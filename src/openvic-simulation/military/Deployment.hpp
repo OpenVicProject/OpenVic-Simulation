@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "openvic-simulation/core/memory/Vector.hpp"
+#include "openvic-simulation/core/object/FixedPoint.hpp"
 #include "openvic-simulation/military/Leader.hpp"
 #include "openvic-simulation/military/UnitBranchedGetterMacro.hpp"
 #include "openvic-simulation/types/HasIdentifier.hpp"
@@ -77,18 +78,33 @@ namespace OpenVic {
 	using ArmyDeployment = UnitDeploymentGroup<unit_branch_t::LAND>;
 	using NavyDeployment = UnitDeploymentGroup<unit_branch_t::NAVAL>;
 
+	/* A `TAG = { value level influence_value }` block in history/units/*.txt: how much sphere-of-influence
+	 * influence the OOB's owner starts with over `country`. `value`/`level` are legacy UI data the
+	 * simulation has no use for, so only the influence is kept. Applying it needs the sphere model (no
+	 * sphere membership rules yet), so it is loaded and exposed but not consumed. */
+	struct SphereOfInfluence : HasIdentifier {
+	private:
+		fixed_point_t PROPERTY(influence);
+
+	public:
+		SphereOfInfluence(std::string_view new_country, fixed_point_t new_influence);
+		SphereOfInfluence(SphereOfInfluence&&) = default;
+	};
+
 	struct Deployment : HasIdentifier {
 	private:
 		memory::vector<ArmyDeployment> SPAN_PROPERTY(armies);
 		memory::vector<NavyDeployment> SPAN_PROPERTY(navies);
 		memory::vector<LeaderBase> SPAN_PROPERTY(leaders);
+		memory::vector<SphereOfInfluence> SPAN_PROPERTY(sphere_of_influence);
 
 	public:
 		Deployment(
 			std::string_view new_path,
 			memory::vector<ArmyDeployment>&& new_armies,
 			memory::vector<NavyDeployment>&& new_navies,
-			memory::vector<LeaderBase>&& new_leaders
+			memory::vector<LeaderBase>&& new_leaders,
+			memory::vector<SphereOfInfluence>&& new_sphere_of_influence
 		);
 		Deployment(Deployment&&) = default;
 
@@ -105,7 +121,8 @@ namespace OpenVic {
 			std::string_view path,
 			memory::vector<ArmyDeployment>&& armies,
 			memory::vector<NavyDeployment>&& navies,
-			memory::vector<LeaderBase>&& leaders
+			memory::vector<LeaderBase>&& leaders,
+			memory::vector<SphereOfInfluence>&& sphere_of_influence
 		);
 
 		bool load_oob_file(

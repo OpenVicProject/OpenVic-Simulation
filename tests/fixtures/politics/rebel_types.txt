@@ -1,0 +1,21 @@
+test_rebel = {
+	icon = 1
+	area = all
+	government = {
+		test_monarchy = test_republic
+	}
+	defect_delay = 1
+	ideology = test_ideology
+	allow_all_cultures = yes
+	allow_all_religions = yes
+	allow_all_ideologies = yes
+	resilient = yes
+	reinforcing = yes
+	general = yes
+	smart = yes
+	unit_transfer = no
+	occupation_mult = 1
+	will_rise = { factor = 1 }
+	spawn_chance = { factor = 1 }
+	movement_evaluation = { factor = 1 }
+}
