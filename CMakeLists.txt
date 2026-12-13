@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(openvic-simulation LANGUAGES CXX)
+project(openvic-simulation LANGUAGES C CXX)
 
 if(NOT COMMAND openvic_setup_base_flags)
     # scripts is the shared build-tooling repo, fetched once as a pinned
@@ -25,6 +25,24 @@ openvic_setup_base_flags()
 openvic_disable_rtti()
 
 option(OPENVIC_USE_PCH "Precompile openvic-simulation/pch.hpp" ON)
+
+# Stage C: embed the QuickJS engine as the script frontend host. Opt-in (default OFF) so the core
+# library and the Godot extension build (SCons) do not take a hard engine dependency until they
+# adopt it. When ON, ScriptEngine/OV host bindings compile and link against openvic::quickjs.
+option(OPENVIC_SCRIPTING_QUICKJS "Build the QuickJS script engine host (Stage C)" OFF)
+
+# Chrome DevTools (CDP) debugging for the QuickJS host: exposes decisions/events as per-.txt scripts
+# on a loopback WebSocket (chrome://inspect / brave://inspect). Implies OPENVIC_SCRIPTING_QUICKJS and
+# swaps the pinned quickjs-ng for the quickjs-ng fork carrying the debug-trace/frame-inspection API.
+option(OPENVIC_SCRIPTING_QUICKJS_CDP "Build the QuickJS Chrome DevTools (CDP) debug bridge" OFF)
+if(OPENVIC_SCRIPTING_QUICKJS_CDP)
+    set(OPENVIC_SCRIPTING_QUICKJS ON CACHE BOOL "Build the QuickJS script engine host (Stage C)" FORCE)
+    if(MSVC)
+        # The CDP bridge (std::regex in debug_session.cpp) needs exceptions, which the MSVC build
+        # turns off process-wide; the target-level override is macOS/Linux only for now.
+        message(FATAL_ERROR "OPENVIC_SCRIPTING_QUICKJS_CDP is not supported with MSVC yet")
+    endif()
+endif()
 
 add_subdirectory(deps)
 
@@ -129,6 +147,16 @@ if(OPENVIC_SIM_BUILD_HEADLESS)
             OUTPUT_NAME "openvic-simulation.headless"
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>"
     )
+endif()
+
+if(OPENVIC_SCRIPTING_QUICKJS)
+    target_compile_definitions(openvic-simulation PUBLIC OPENVIC_SCRIPTING_QUICKJS=1)
+    target_link_libraries(openvic-simulation PUBLIC openvic::quickjs)
+endif()
+
+if(OPENVIC_SCRIPTING_QUICKJS_CDP)
+    target_compile_definitions(openvic-simulation PUBLIC OPENVIC_SCRIPTING_QUICKJS_CDP=1)
+    target_link_libraries(openvic-simulation PUBLIC openvic::quickjs_cdp)
 endif()
 
 if(OPENVIC_SIM_BUILD_TESTS OR OPENVIC_SIM_BUILD_BENCHMARKS)

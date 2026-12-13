@@ -4,6 +4,7 @@
 
 #include "openvic-simulation/core/memory/Colony.hpp"
 #include "openvic-simulation/core/memory/FixedVector.hpp"
+#include "openvic-simulation/core/memory/String.hpp"
 #include "openvic-simulation/core/memory/Vector.hpp"
 #include "openvic-simulation/core/object/Timespan.hpp"
 #include "openvic-simulation/core/portable/ForwardableSpan.hpp"
@@ -117,6 +118,9 @@ namespace OpenVic {
 
 	private:
 		pop_id_in_province_t last_pop_id{0};
+		/* Runtime display-name override from `change_province_name`; empty means the definition's
+		 * name + localisation applies. */
+		memory::string custom_name;
 		memory::colony<Pop> PROPERTY(pops); // TODO - replace with a more easily vectorisable container?
 		void _update_pops(MilitaryDefines const& military_defines);
 		bool convert_rgo_worker_pops_to_equivalent(
@@ -188,6 +192,8 @@ namespace OpenVic {
 			std::span<const PopBase> pop_vec,
 			PopDeps const& pop_deps
 		);
+		/* Adds a single pop and returns it (null for water provinces). */
+		Pop* add_pop(PopBase const& pop, PopDeps const& pop_deps);
 		size_t get_pop_count() const;
 
 		void update_modifier_sum(Date today, StaticModifierCache const& static_modifier_cache);
@@ -245,5 +251,41 @@ namespace OpenVic {
 	public:
 		Pop* find_pop_by_id(const pop_id_in_province_t pop_id);
 		Pop const* find_pop_by_id(const pop_id_in_province_t pop_id) const;
+
+		/* Script-facing display name (`change_province_name`); empty means the province definition's
+		 * name + localisation applies. */
+		void set_custom_name(std::string_view new_name) {
+			custom_name = memory::string { new_name };
+		}
+		[[nodiscard]] std::string_view get_custom_name() const {
+			return custom_name;
+		}
+		[[nodiscard]] bool has_custom_name() const {
+			return !custom_name.empty();
+		}
+
+		/* Script-facing state mutations (effect execution). Values outside the representable range are
+		 * clamped rather than rejected. */
+		void change_life_rating(int32_t delta);
+		/* Script-facing building level delta (`infrastructure`, `fort`): adds `delta` to the province's
+		 * building of the given type, clamped to its valid range. Returns false if the province has no
+		 * such building. */
+		bool change_building_level(std::string_view building_identifier, int32_t delta);
+		/* Event modifiers are stored with an expiry date and folded into the modifier sum by the next
+		 * update. */
+		bool add_event_modifier(Modifier const& modifier, Date expiry_date);
+		bool remove_event_modifier(Modifier const& modifier);
+		/* Script-facing `reduce_pop`: scales every pop and drops the ones that shrink to nothing.
+		 * `refresh_pops` recomputes pop caches and the province aggregate afterwards. */
+		size_t reduce_pops(fixed_point_t keep_ratio);
+		void refresh_pops(MilitaryDefines const& military_defines);
+		/* Script-facing `move_pop`: moves the population of `pop` into `target`, leaving the source pop
+		 * empty (pruned by the next `refresh_pops` on either province). */
+		bool transfer_pop(Pop& pop, ProvinceInstance& target, PopDeps const& pop_deps);
+		[[nodiscard]] bool has_event_modifier(Modifier const& modifier) const {
+			return std::ranges::any_of(event_modifiers, [&modifier](ModifierInstance const& instance) -> bool {
+				return instance.get_modifier() == &modifier;
+			});
+		}
 	};
 }

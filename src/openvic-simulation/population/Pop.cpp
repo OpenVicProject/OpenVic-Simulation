@@ -7,6 +7,7 @@
 #include <ranges>
 
 #include <fmt/std.h>
+#include <spdlog/spdlog.h>
 
 #include <type_safe/strong_typedef.hpp>
 
@@ -30,6 +31,8 @@
 #include "openvic-simulation/economy/trading/MarketSellOrder.hpp"
 #include "openvic-simulation/economy/trading/SellResult.hpp"
 #include "openvic-simulation/map/ProvinceInstance.hpp"
+#include "openvic-simulation/politics/Ideology.hpp"
+#include "openvic-simulation/politics/PartyPolicy.hpp"
 #include "openvic-simulation/modifier/ModifierEffectCache.hpp"
 #include "openvic-simulation/politics/Reform.hpp"
 #include "openvic-simulation/population/Culture.hpp"
@@ -234,6 +237,92 @@ fixed_point_t Pop::get_vote_equivalents_by_party(CountryParty const& party) cons
 		return 0;
 	}
 	return it.value();
+}
+
+void Pop::change_militancy(fixed_point_t delta) {
+	static constexpr fixed_point_t MIN_MILITANCY = 0;
+	static constexpr fixed_point_t MAX_MILITANCY = 10;
+
+	militancy = std::clamp(militancy + delta, MIN_MILITANCY, MAX_MILITANCY);
+}
+
+void Pop::change_consciousness(fixed_point_t delta) {
+	static constexpr fixed_point_t MIN_CONSCIOUSNESS = 0;
+	static constexpr fixed_point_t MAX_CONSCIOUSNESS = 10;
+
+	consciousness = std::clamp(consciousness + delta, MIN_CONSCIOUSNESS, MAX_CONSCIOUSNESS);
+}
+
+bool Pop::change_supporter_share_by_ideology(Ideology const& ideology, fixed_point_t delta_share) {
+	fixed_point_t& equivalent = supporter_equivalents_by_ideology[ideology.index];
+	const fixed_point_t delta = delta_share * fixed_point_t { type_safe::get(size) };
+	equivalent = std::max(equivalent + delta, fixed_point_t { 0 });
+	return true;
+}
+
+fixed_point_t Pop::get_supporter_share_by_ideology(Ideology const& ideology) const {
+	const fixed_point_t pop_size = fixed_point_t { type_safe::get(size) };
+	if (pop_size <= fixed_point_t { 0 }) {
+		return fixed_point_t { 0 };
+	}
+	return supporter_equivalents_by_ideology[ideology.index] / pop_size;
+}
+
+bool Pop::change_supporter_share_by_party_policy(PartyPolicy const& policy, fixed_point_t delta_share) {
+	fixed_point_t& equivalent = supporter_equivalents_by_party_policy[policy.index];
+	const fixed_point_t delta = delta_share * fixed_point_t { type_safe::get(size) };
+	equivalent = std::max(equivalent + delta, fixed_point_t { 0 });
+	return true;
+}
+
+fixed_point_t Pop::get_supporter_share_by_party_policy(PartyPolicy const& policy) const {
+	const fixed_point_t pop_size = fixed_point_t { type_safe::get(size) };
+	if (pop_size <= fixed_point_t { 0 }) {
+		return fixed_point_t { 0 };
+	}
+	return supporter_equivalents_by_party_policy[policy.index] / pop_size;
+}
+
+void Pop::copy_supporter_distributions_from(Pop const& other) {
+	const auto copy = [](auto const& source, auto& destination) {
+		std::copy(source.begin(), source.end(), destination.begin());
+	};
+	copy(other.supporter_equivalents_by_ideology, supporter_equivalents_by_ideology);
+	copy(other.supporter_equivalents_by_party_policy, supporter_equivalents_by_party_policy);
+	copy(other.supporter_equivalents_by_reform, supporter_equivalents_by_reform);
+}
+
+bool Pop::reduce_size(fixed_point_t keep_ratio) {
+	if (keep_ratio < fixed_point_t { 0 } || keep_ratio > fixed_point_t { 1 }) {
+		return false;
+	}
+	if (keep_ratio == fixed_point_t { 1 }) {
+		return true;
+	}
+
+	const int32_t new_size_value = std::max(
+		(fixed_point_t { type_safe::get(size) } * keep_ratio).floor<int32_t>(), 0
+	);
+	const int32_t new_employed_value = std::clamp(
+		(fixed_point_t { type_safe::get(employed) } * keep_ratio).floor<int32_t>(), 0, new_size_value
+	);
+
+	/* Everything that is sized from the pop size must shrink with it, or the shares stop adding up. */
+	const auto scale_span = [keep_ratio](std::span<fixed_point_t> span) {
+		for (fixed_point_t& item : span) {
+			item = item * keep_ratio;
+		}
+	};
+	scale_span(supporter_equivalents_by_ideology);
+	scale_span(supporter_equivalents_by_party_policy);
+	scale_span(supporter_equivalents_by_reform);
+	for (auto [party, equivalents] : mutable_iterator(vote_equivalents_by_party)) {
+		equivalents = equivalents * keep_ratio;
+	}
+
+	size = pop_size_t { new_size_value };
+	employed = pop_size_t { new_employed_value };
+	return true;
 }
 
 void Pop::update_gamestate(

@@ -141,6 +141,7 @@ InstanceManager::InstanceManager(
 		}
 	},
 	console_instance { *this },
+	script_runtime { *this, new_definition_manager },
 	gamestate_updated { gamestate_updated_callback ? std::move(gamestate_updated_callback) : []() {} } {}
 
 void InstanceManager::set_gamestate_needs_update() {
@@ -193,6 +194,8 @@ void InstanceManager::tick() {
 	market_instance.execute_orders();
 	country_instance_manager.country_manager_tick_after_map();
 	unit_instance_manager.tick();
+	script_runtime.tick(today);
+	war_instance_manager.tick(today);
 
 	if (today.is_month_start()) {
 		market_instance.record_price_history();
