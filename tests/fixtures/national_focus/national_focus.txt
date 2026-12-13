@@ -1,0 +1,5 @@
+test_group = {
+	test_focus = {
+		icon = 1
+	}
+}

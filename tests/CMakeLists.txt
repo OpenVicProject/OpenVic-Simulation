@@ -21,7 +21,12 @@ if(OPENVIC_SIM_BUILD_TESTS)
     file(GLOB_RECURSE ovsim_tests_sources CONFIGURE_DEPENDS src/*.cpp)
 
     add_executable(openvic-simulation-tests ${ovsim_tests_sources})
-    target_compile_definitions(openvic-simulation-tests PRIVATE OPENVIC_SIMULATION_TESTS)
+    target_compile_definitions(
+        openvic-simulation-tests
+        PRIVATE
+            OPENVIC_SIMULATION_TESTS
+            OPENVIC_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+    )
     target_include_directories(openvic-simulation-tests PRIVATE src)
     target_link_libraries(openvic-simulation-tests PRIVATE openvic::simulation snitch::snitch)
     set_target_properties(

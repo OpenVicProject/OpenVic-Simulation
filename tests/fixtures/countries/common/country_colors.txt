@@ -1,0 +1,11 @@
+TST = {
+	color1 = { 1 2 3 }
+	color2 = { 4 5 6 }
+	color3 = { 7 8 9 }
+}
+
+OTH = {
+	color1 = { 9 8 7 }
+	color2 = { 6 5 4 }
+	color3 = { 3 2 1 }
+}

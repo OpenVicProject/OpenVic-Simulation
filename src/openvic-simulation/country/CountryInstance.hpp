@@ -495,6 +495,14 @@ namespace OpenVic {
 		CountryRelationManager::influence_value_type get_influence_with(CountryInstance const& country) const;
 		void set_influence_with(CountryInstance& country, CountryRelationManager::influence_value_type influence);
 
+		bool has_sphere_owner() const {
+			return sphere_owner.get_untracked() != nullptr;
+		}
+		/* Sphere transitions are simulation-driven: these set the Sphere opinion, the target's
+		 * sphere_owner and require the caller to manage influence separately. */
+		bool add_to_sphere(CountryInstance& country);
+		bool remove_from_sphere(CountryInstance& country);
+
 		CountryRelationManager::influence_priority_value_type get_influence_priority_with(CountryInstance const& country) const;
 		void set_influence_priority_with(CountryInstance& country, CountryRelationManager::influence_priority_value_type influence);
 
@@ -612,6 +620,12 @@ namespace OpenVic {
 		[[nodiscard]] bool is_primary_or_accepted_culture(Culture const& culture) const;
 
 		[[nodiscard]] fixed_point_t calculate_research_cost(Technology const& technology) const;
+
+		/* Scales daily research points by the current technology folder's school bonus
+		 * (`<folder>_tech_research_bonus`, applied as 1 + bonus). */
+		static fixed_point_t calculate_folder_research_points(
+			fixed_point_t daily_points, fixed_point_t folder_bonus
+		);
 		[[nodiscard]] bool can_research_tech(Technology const& technology, const Date today) const;
 		void start_research(Technology const& technology, const Date today);
 

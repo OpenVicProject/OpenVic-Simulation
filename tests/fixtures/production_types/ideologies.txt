@@ -1,0 +1,9 @@
+test_group = {
+	test_ideology = {
+		color = { 1 2 3 }
+		add_political_reform = { base = 1 }
+		remove_political_reform = { base = 1 }
+		add_social_reform = { base = 1 }
+		remove_social_reform = { base = 1 }
+	}
+}

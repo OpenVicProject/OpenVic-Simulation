@@ -1,0 +1,4 @@
+test_event_modifier = {
+	icon = 3
+	movement_cost = 20
+}

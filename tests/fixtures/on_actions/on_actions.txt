@@ -1,0 +1,3 @@
+on_test_action = {
+	10 = test.1
+}
