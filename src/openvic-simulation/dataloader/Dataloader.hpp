@@ -110,6 +110,10 @@ namespace OpenVic {
 		 * replaced with ".dds", and if that fails it will try the original ".tga" version. Paths not ending with ".tga" will
 		 * just be passed to lookup_file. */
 		fs::path lookup_image_file(std::string_view path) const;
+	/* Returns `file` relative to the dataloader root it was found under (e.g. "decisions/france.txt"),
+	 * which is what debug tooling shows instead of host-specific absolute paths. Returns `file`
+	 * unchanged when it is not under any root. */
+	fs::path get_relative_path(fs::path const& file) const;
 		path_vector_t lookup_files_in_dir(std::string_view path, fs::path const& extension) const;
 		path_vector_t lookup_files_in_dir_recursive(std::string_view path, fs::path const& extension) const;
 		path_vector_t lookup_basic_identifier_prefixed_files_in_dir(std::string_view path, fs::path const& extension) const;

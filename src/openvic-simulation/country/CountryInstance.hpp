@@ -61,6 +61,7 @@ namespace OpenVic {
 	struct MapInstance;
 	struct MarketInstance;
 	struct MilitaryDefines;
+	struct Modifier;
 	struct ModifierEffectCache;
 	struct NationalValue;
 	struct Pop;
@@ -128,6 +129,10 @@ namespace OpenVic {
 
 		colour_t PROPERTY(colour); // Cached to avoid searching government overrides for every province
 		ProvinceInstance* PROPERTY_PTR(capital, nullptr);
+		/* Subject relationships for `release_vassal` and the vassal/overlord conditions. */
+		CountryInstance* overlord_ptr = nullptr;
+		bool substate_flag = false;
+		ordered_set<CountryInstance*> vassals_set;
 		bool PROPERTY_RW_CUSTOM_NAME(ai, is_ai, set_ai, true);
 		bool PROPERTY_CUSTOM_PREFIX(releasable_vassal, is, true);
 		bool PROPERTY(owns_colonial_province, false);
@@ -528,6 +533,44 @@ namespace OpenVic {
 
 		bool add_accepted_culture(Culture const& new_accepted_culture);
 		bool remove_accepted_culture(Culture const& culture_to_remove);
+
+		/* Subject (vassal) relationships, used by `release_vassal` and the vassal/overlord triggers. */
+		[[nodiscard]] CountryInstance* get_overlord() const {
+			return overlord_ptr;
+		}
+		[[nodiscard]] bool is_subject() const {
+			return overlord_ptr != nullptr;
+		}
+		[[nodiscard]] bool is_substate() const {
+			return substate_flag;
+		}
+		void set_overlord(CountryInstance* new_overlord, bool new_substate = false) {
+			overlord_ptr = new_overlord;
+			substate_flag = new_substate;
+		}
+		[[nodiscard]] ordered_set<CountryInstance*> const& get_vassals() const {
+			return vassals_set;
+		}
+		void add_vassal(CountryInstance& vassal) {
+			vassals_set.emplace(&vassal);
+		}
+		void remove_vassal(CountryInstance& vassal) {
+			vassals_set.erase(&vassal);
+		}
+
+		/* Script-facing variable storage (set_variable effects and check_variable triggers). */
+		bool set_script_variable(std::string_view name, fixed_point_t value);
+
+		/* Script-facing state mutations (effect execution). Prestige is a signed delta. Event modifiers
+		 * are stored with an expiry date and folded into the modifier sum by the next update. */
+		void add_prestige(fixed_point_t delta);
+		void add_money(fixed_point_t delta);
+		void add_infamy(fixed_point_t delta);
+		/* Script-facing politics state mutations (effect execution). */
+		void set_plurality(fixed_point_t value);
+		bool set_upper_house_proportion(Ideology const& ideology, fixed_point_t proportion);
+		bool add_event_modifier(Modifier const& modifier, Date expiry_date);
+		bool remove_event_modifier(Modifier const& modifier);
 
 		bool set_ruling_party(CountryParty const& new_ruling_party);
 		bool add_reform(Reform const& new_reform);

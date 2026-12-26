@@ -5,10 +5,13 @@
 #include "openvic-simulation/politics/IssueGroup.hpp"
 #include "openvic-simulation/scripts/ConditionalWeight.hpp"
 #include "openvic-simulation/scripts/EffectScript.hpp"
+#include "openvic-simulation/scripts/ScriptExecutionContext.hpp"
 #include "openvic-simulation/types/IdentifierRegistry.hpp"
 #include "openvic-simulation/types/OrderedContainers.hpp"
+#include "openvic-simulation/types/TypedIndices.hpp"
 
 namespace OpenVic {
+	struct CountryInstance;
 	struct EventManager;
 	struct IssueManager;
 
@@ -37,6 +40,9 @@ namespace OpenVic {
 		};
 
 	private:
+		/* Path of the events .txt this event was loaded from, relative to the dataloader root
+		 * (e.g. "events/ACW.txt"). Used to group generated debug scripts by source file. */
+		memory::string PROPERTY(source_file);
 		memory::string PROPERTY(title);
 		memory::string PROPERTY(description);
 		memory::string PROPERTY(image);
@@ -71,7 +77,7 @@ namespace OpenVic {
 			std::string_view new_news_desc_long, std::string_view new_news_desc_medium, std::string_view new_news_desc_short,
 			bool new_election, const issue_group_t new_election_issue_group, ConditionScript&& new_trigger,
 			ConditionalWeightTime&& new_mean_time_to_happen, EffectScript&& new_immediate,
-			memory::vector<EventOption>&& new_options
+			memory::vector<EventOption>&& new_options, std::string_view new_source_file = {}
 		);
 		Event(Event&&) = default;
 	};
@@ -100,14 +106,49 @@ namespace OpenVic {
 			Event::event_type_t type, bool triggered_only, bool major, bool fire_only_once, bool allows_multiple_instances,
 			bool news, std::string_view news_title, std::string_view news_desc_long, std::string_view news_desc_medium,
 			std::string_view news_desc_short, bool election, const issue_group_t election_issue_group, ConditionScript&& trigger,
-			ConditionalWeightTime&& mean_time_to_happen, EffectScript&& immediate, memory::vector<Event::EventOption>&& options
+			ConditionalWeightTime&& mean_time_to_happen, EffectScript&& immediate, memory::vector<Event::EventOption>&& options,
+			std::string_view source_file = {}
 		);
 
 		bool add_on_action(std::string_view identifier, OnAction::weight_map_t&& new_weighted_events);
 
-		bool load_event_file(IssueManager const& issue_manager, ast::NodeCPtr root);
+		bool load_event_file(IssueManager const& issue_manager, ast::NodeCPtr root, std::string_view source_file = {});
 		bool load_on_action_file(ast::NodeCPtr root);
 
 		bool parse_scripts(DefinitionManager const& definition_manager);
+	};
+
+	/* Mutable per-session event scheduling state (queued, date-gated events and fire_only_once
+	 * bookkeeping). This used to live on EventManager inside DefinitionManager, which made the
+	 * immutable definition registry hold raw CountryInstance/ProvinceInstance pointers across game
+	 * sessions; ScriptRuntime now owns one instance per session instead. */
+	struct EventScheduler {
+	private:
+		memory::vector<QueuedEvent> scheduled_events;
+		/* Small linear set of (event, country) pairs that have been fired; fire_only_once events are
+		 * suppressed per country once present here. */
+		memory::vector<std::pair<Event const*, country_index_t>> fired_once_events;
+
+		[[nodiscard]] bool has_fired_once(Event const& event, country_index_t country_index) const;
+
+	public:
+		/* Queues an event to fire once its date is reached (effects use this via ScriptExecutionContext). */
+		void queue_event(QueuedEvent const& queued_event);
+
+		/* Fires every queued event due by the given date in FIFO order, running each event's immediate
+		 * effects; events queued by those effects are appended with their own delay. `fire_only_once`
+		 * events are suppressed per country. Returns the number of events fired. */
+		size_t tick_event_queue(ScriptExecutionContext& base_context);
+
+		/* Deterministic weighted pick of an on_action's event; nullptr when the action is empty. */
+		Event const* pick_on_action_event(OnAction const& on_action, script_random_engine_t& random_engine) const;
+
+		/* Rolls a random (non triggered-only) event for a country: evaluates its trigger, evaluates the
+		 * mean-time-to-happen and queues the event if it fires. The roll is a deterministic triangular
+		 * approximation: MTTH/2 + uniform(0, MTTH) days. */
+		bool roll_mtth_event(Event const& event, ScriptExecutionContext& context);
+
+		[[nodiscard]] size_t get_scheduled_event_count() const;
+		[[nodiscard]] bool is_fire_once_event_fired(Event const& event, country_index_t country_index) const;
 	};
 }

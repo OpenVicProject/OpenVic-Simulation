@@ -1,11 +1,13 @@
 #pragma once
 
+#include <optional>
 #include <variant>
 
 #include "openvic-simulation/core/memory/Vector.hpp"
 #include "openvic-simulation/core/object/FixedPoint.hpp"
 #include "openvic-simulation/dataloader/NodeTools.hpp"
 #include "openvic-simulation/scripts/ConditionScript.hpp"
+#include "openvic-simulation/scripts/ScriptEvaluationContext.hpp"
 
 namespace OpenVic {
 	enum class conditional_weight_type_t : uint8_t {
@@ -46,6 +48,12 @@ namespace OpenVic {
 		NodeTools::node_callback_t expect_conditional_weight();
 
 		bool parse_scripts(DefinitionManager const& definition_manager);
+
+		/* Evaluates the weight against the given runtime state: additive types add every satisfied item
+		 * to `base`, multiplicative types multiply satisfied factors onto `base`. A group item is
+		 * satisfied only when all of its conditions pass, and contributes the product of its weights.
+		 * Condition scripts are evaluated with the caller-provided context. */
+		fixed_point_t evaluate(ScriptEvaluationContext const& context) const;
 
 		// Used mainly to check if a ConditionalWeight has been properly initialised by comparing against {}
 		bool operator==(ConditionalWeight const& other) const;

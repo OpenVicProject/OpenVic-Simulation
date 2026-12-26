@@ -230,6 +230,10 @@ namespace OpenVic {
 			explicit constexpr operator decltype(value)() const {
 				return value;
 			}
+
+			[[nodiscard]] static constexpr uint16_t get_max_value() {
+				return MAX_VALUE;
+			}
 		};
 
 		enum class OpinionType : int8_t {
@@ -286,6 +290,11 @@ private:
 		decltype(embassy_bans.values_container()) get_embassy_banned_date_values() const;
 
 #undef RELATION_PAIR_MAP
+
+		/* Script-facing signed delta for `diplomatic_influence`: vanilla writes negative values (e.g.
+		 * -200), so the delta is applied to the stored influence and the result clamped to
+		 * [0, influence_value_type::get_max_value()]. */
+		bool change_influence_with(CountryInstance* country, CountryInstance const* recipient, int32_t delta);
 
 		static constexpr std::string_view get_opinion_identifier(OpinionType type) {
 			switch (type) {
