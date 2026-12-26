@@ -151,6 +151,43 @@ TEST_CASE("fixed_point_t Parse methods", "[fixed_point_t][fixed_point_t-parse]")
 		std::errc {}
 	);
 	CHECK(fp == 4.5432_a);
+
+	auto check_partial_parse = [](std::string_view str, auto expected, size_t stop_offset) {
+		fixed_point_t parsed = fixed_point_t::_0;
+		std::from_chars_result result = fp::from_chars(parsed, str.data(), str.data() + str.size());
+		CHECK_IF(result.ec == std::errc {});
+		else {
+			return;
+		}
+		CHECK_IF(result.ptr == str.data() + stop_offset);
+		else {
+			return;
+		}
+		CHECK(parsed == expected);
+	};
+	check_partial_parse("1x"sv, 1.0_a, 1);
+	check_partial_parse("1.2x"sv, 1.2_a, 3);
+	check_partial_parse("1-"sv, 1.0_a, 1);
+	check_partial_parse("1x.2"sv, 1.0_a, 1);
+	check_partial_parse("1.x"sv, 1.0_a, 2);
+	check_partial_parse("1.00000000000000005x"sv, 1.0_a, 19);
+	check_partial_parse("12.3456789012"sv, 12.3456789012_a, 13);
+
+	static constexpr std::string_view rounded_str = "0.99999999999999999"sv;
+	fixed_point_t rounded = fixed_point_t::_0;
+	CHECK(
+		fp::from_chars(rounded, rounded_str.data(), rounded_str.data() + rounded_str.size()).ec ==
+		std::errc {}
+	);
+	CHECK(rounded == 1);
+
+	static constexpr std::string_view tie_str = "1.00000000000000005"sv;
+	fixed_point_t tie = fixed_point_t::_0;
+	CHECK(
+		fp::from_chars(tie, tie_str.data(), tie_str.data() + tie_str.size()).ec ==
+		std::errc {}
+	);
+	CHECK(tie == 1);
 }
 
 TEST_CASE("fixed_point_t string methods", "[fixed_point_t][fixed_point_t-string]") {
