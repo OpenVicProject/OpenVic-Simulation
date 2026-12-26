@@ -34,8 +34,16 @@ namespace OpenVic {
 
 	private:
 		/* Tech/inventions only */
+		ModifierEffect const* PROPERTY(army_tech_research_bonus, nullptr);
 		ModifierEffect const* PROPERTY(cb_creation_speed, nullptr);
 		ModifierEffect const* PROPERTY(combat_width_additive, nullptr);
+		ModifierEffect const* PROPERTY(commerce_tech_research_bonus, nullptr);
+		ModifierEffect const* PROPERTY(culture_tech_research_bonus, nullptr);
+		ModifierEffect const* PROPERTY(industry_tech_research_bonus, nullptr);
+		ModifierEffect const* PROPERTY(max_fort, nullptr);
+		ModifierEffect const* PROPERTY(max_naval_base, nullptr);
+		ModifierEffect const* PROPERTY(max_railroad, nullptr);
+		ModifierEffect const* PROPERTY(navy_tech_research_bonus, nullptr);
 		ModifierEffect const* PROPERTY(plurality, nullptr);
 		ModifierEffect const* PROPERTY(pop_growth, nullptr);
 		ModifierEffect const* PROPERTY(prestige_gain_multiplier, nullptr);
@@ -160,6 +168,9 @@ namespace OpenVic {
 		/* Province Modifier Effects */
 		ModifierEffect const* PROPERTY(assimilation_rate, nullptr);
 		ModifierEffect const* PROPERTY(boost_strongest_party, nullptr);
+		/* Terrain's `min_build_railroad`: the lowest railroad level this province may build. Registered
+		 * as a base province modifier so terrain blocks fall back to it. */
+		ModifierEffect const* PROPERTY(build_railroad, nullptr);
 		ModifierEffect const* PROPERTY(farm_rgo_throughput_and_output, nullptr);
 		ModifierEffect const* PROPERTY(farm_rgo_output_global, nullptr);
 		ModifierEffect const* PROPERTY(farm_rgo_output_local, nullptr);
@@ -327,6 +338,7 @@ namespace OpenVic {
 	public:
 		struct strata_effects_t {
 			friend struct PopManager;
+			friend struct PopStrataValuesFromProvince;
 
 		private:
 			ModifierEffect const* PROPERTY(income_modifier, nullptr);
@@ -348,6 +360,9 @@ namespace OpenVic {
 	ModifierEffect const* get_rebel_org_gain_effects(RebelType const& key) const;
 	strata_effects_t const& get_strata_effects(Strata const& key) const;
 	ModifierEffect const* get_research_bonus_effects(TechnologyFolder const& key) const;
+	/* The technology school bonus for a folder: common/technology.txt schools use the
+	 * <army|navy|commerce|culture|industry>_tech_research_bonus effects. */
+	ModifierEffect const* get_technology_folder_school_bonus(TechnologyFolder const& folder) const;
 
 	private:
 		memory::FixedVector<strata_effects_t, strata_index_t> SPAN_PROPERTY(strata_effects);

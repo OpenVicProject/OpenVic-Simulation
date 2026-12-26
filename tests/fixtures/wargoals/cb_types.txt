@@ -1,0 +1,9 @@
+peace_order = {
+	test_cb
+}
+
+test_cb = {
+	war_name = "TEST_WAR"
+	truce_months = 12
+	sprite_index = 1
+}

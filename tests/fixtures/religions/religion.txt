@@ -1,0 +1,7 @@
+test_group = {
+	test_religion = {
+		icon = 1
+		color = { 200 100 50 }
+		pagan = no
+	}
+}

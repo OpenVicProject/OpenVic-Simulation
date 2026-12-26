@@ -196,6 +196,7 @@ void InstanceManager::tick() {
 
 	if (today.is_month_start()) {
 		market_instance.record_price_history();
+		country_instance_manager.update_sphere_influence(*this, today);
 	}
 }
 

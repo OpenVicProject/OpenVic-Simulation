@@ -34,3 +34,23 @@ ModifierEffectCache::strata_effects_t const& ModifierEffectCache::get_strata_eff
 ModifierEffect const* ModifierEffectCache::get_research_bonus_effects(TechnologyFolder const& key) const {
 	return research_bonus_effects[key.index];
 }
+
+ModifierEffect const* ModifierEffectCache::get_technology_folder_school_bonus(TechnologyFolder const& folder) const {
+	const std::string_view identifier = folder.get_identifier();
+	if (identifier == "army_tech") {
+		return get_army_tech_research_bonus();
+	}
+	if (identifier == "navy_tech") {
+		return get_navy_tech_research_bonus();
+	}
+	if (identifier == "commerce_tech") {
+		return get_commerce_tech_research_bonus();
+	}
+	if (identifier == "culture_tech") {
+		return get_culture_tech_research_bonus();
+	}
+	if (identifier == "industry_tech") {
+		return get_industry_tech_research_bonus();
+	}
+	return nullptr;
+}

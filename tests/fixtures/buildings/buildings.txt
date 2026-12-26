@@ -1,0 +1,30 @@
+test_building = {
+	type = test_type
+	max_level = 2
+	goods_cost = {}
+	time = 30
+	visibility = yes
+	onmap = no
+	province = yes
+}
+
+test_infrastructure = {
+	type = infrastructure
+	max_level = 3
+	goods_cost = {}
+	time = 30
+	visibility = yes
+	onmap = no
+	province = yes
+}
+
+test_port = {
+	type = port_type
+	max_level = 1
+	goods_cost = {}
+	time = 30
+	visibility = yes
+	onmap = no
+	province = yes
+	port = yes
+}

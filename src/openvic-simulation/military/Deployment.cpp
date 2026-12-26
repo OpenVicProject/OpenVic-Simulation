@@ -23,15 +23,18 @@ UnitDeploymentGroup<Branch>::UnitDeploymentGroup(
 	std::optional<size_t> new_leader_index
 ) : name { new_name }, location { new_location }, units { std::move(new_units) }, leader_index { new_leader_index } {}
 
+SphereOfInfluence::SphereOfInfluence(std::string_view new_country, fixed_point_t new_influence)
+	: HasIdentifier { new_country }, influence { new_influence } {}
+
 Deployment::Deployment(
 	std::string_view new_path, memory::vector<ArmyDeployment>&& new_armies, memory::vector<NavyDeployment>&& new_navies,
-	memory::vector<LeaderBase>&& new_leaders
+	memory::vector<LeaderBase>&& new_leaders, memory::vector<SphereOfInfluence>&& new_sphere_of_influence
 ) : HasIdentifier { new_path }, armies { std::move(new_armies) }, navies { std::move(new_navies) },
-	leaders { std::move(new_leaders) } {}
+	leaders { std::move(new_leaders) }, sphere_of_influence { std::move(new_sphere_of_influence) } {}
 
 bool DeploymentManager::add_deployment(
 	std::string_view path, memory::vector<ArmyDeployment>&& armies, memory::vector<NavyDeployment>&& navies,
-	memory::vector<LeaderBase>&& leaders
+	memory::vector<LeaderBase>&& leaders, memory::vector<SphereOfInfluence>&& sphere_of_influence
 ) {
 	if (path.empty()) {
 		spdlog::error_s("Attempted to load order of battle with no path! Something is very wrong!");
@@ -40,7 +43,7 @@ bool DeploymentManager::add_deployment(
 
 	return deployments.emplace_item(
 		path,
-		path, std::move(armies), std::move(navies), std::move(leaders)
+		path, std::move(armies), std::move(navies), std::move(leaders), std::move(sphere_of_influence)
 	);
 }
 
@@ -90,6 +93,27 @@ bool DeploymentManager::load_oob_file(
 	thread_local memory::vector<LeaderBase> leaders;
 	// Default max vanilla leaders is 17, 23 is the max I've seen in mods
 	leaders.reserve(8);
+
+	memory::vector<SphereOfInfluence> sphere_of_influence;
+
+	/* Every unknown top-level key is either a `TAG = { value level influence_value }` sphere-of-influence
+	 * block or mod-specific data. Both are consumed leniently: the block is recorded when it parses, and
+	 * nothing is ever allowed to fail the OOB load here (the old code silently accepted all of them). */
+	const auto sphere_of_influence_callback = [&sphere_of_influence](
+		std::string_view country, ast::NodeCPtr node
+	) -> bool {
+		fixed_point_t influence_value = 0;
+		fixed_point_t unused_value = 0;
+		fixed_point_t unused_level = 0;
+		expect_dictionary_keys_and_default(
+			key_value_success_callback,
+			"influence_value", ZERO_OR_ONE, expect_fixed_point(assign_variable_callback(influence_value)),
+			"value", ZERO_OR_ONE, expect_fixed_point(assign_variable_callback(unused_value)),
+			"level", ZERO_OR_ONE, expect_fixed_point(assign_variable_callback(unused_level))
+		)(node);
+		sphere_of_influence.emplace_back(country, influence_value);
+		return true;
+	};
 
 	size_t general_count = 0, admiral_count = 0;
 
@@ -159,7 +183,7 @@ bool DeploymentManager::load_oob_file(
 	};
 
 	bool ret = expect_dictionary_keys_and_default(
-		key_value_success_callback, // TODO: load SOI information
+		sphere_of_influence_callback,
 		"leader", ZERO_OR_MORE, leader_callback,
 		"army", ZERO_OR_MORE, [&general_count, &map_definition, &military_manager, &leader_callback](ast::NodeCPtr node) -> bool {
 			std::string_view army_name {};
@@ -276,7 +300,9 @@ bool DeploymentManager::load_oob_file(
 		return false;
 	}
 
-	if (add_deployment(history_path, std::move(armies), std::move(navies), std::move(leaders))) {
+	if (add_deployment(
+			history_path, std::move(armies), std::move(navies), std::move(leaders), std::move(sphere_of_influence)
+		)) {
 		deployment = &get_back_deployment();
 	} else {
 		ret = false;

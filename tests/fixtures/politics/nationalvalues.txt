@@ -1,0 +1,3 @@
+test_value = {
+	tax_efficiency = 3
+}

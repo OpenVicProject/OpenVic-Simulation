@@ -13,7 +13,9 @@
 #include "openvic-simulation/economy/production/ProductionType.hpp"
 #include "openvic-simulation/InstanceManager.hpp"
 #include "openvic-simulation/map/ProvinceDefinition.hpp"
+#include "openvic-simulation/map/TerrainType.hpp"
 #include "openvic-simulation/misc/GameRulesManager.hpp"
+#include "openvic-simulation/modifier/ModifierEffectCache.hpp"
 #include "openvic-simulation/modifier/StaticModifierCache.hpp"
 #include "openvic-simulation/population/PopsAggregateDeps.hpp"
 #include "openvic-simulation/types/ConstructorTags.hpp"
@@ -54,6 +56,68 @@ void ProvinceInstance::set_state(State* new_state) {
 	// TODO - ensure this is removed from old state and added to new state (either here or wherever this is called from)
 	// TODO - update pop factory employment
 	state = new_state;
+}
+
+building_level_t ProvinceInstance::calculate_building_level_cap(
+	building_level_t building_max_level, fixed_point_t technology_cap, building_level_t requested_level
+) {
+	building_level_t cap = building_max_level;
+	if (technology_cap > fixed_point_t::_0) {
+		const building_level_t technology_cap_level { technology_cap.floor<int16_t>() };
+		cap = std::min(cap, technology_cap_level);
+	}
+	return std::min(requested_level, cap);
+}
+
+building_level_t ProvinceInstance::calculate_railroad_build_floor(
+	fixed_point_t terrain_min_build_railroad, building_level_t requested_level
+) {
+	if (terrain_min_build_railroad > fixed_point_t::_0) {
+		const building_level_t floor_level { terrain_min_build_railroad.floor<int16_t>() };
+		return std::max(requested_level, floor_level);
+	}
+	return requested_level;
+}
+
+bool ProvinceInstance::change_building_level(
+	ModifierEffectCache const& modifier_effect_cache, BuildingType const& building_type, building_level_t new_level
+) {
+	if (new_level < building_level_t { 0 }) {
+		return false;
+	}
+
+	for (BuildingInstance& building : buildings) {
+		if (&building.building_type != &building_type) {
+			continue;
+		}
+
+		const std::string_view identifier = building_type.get_identifier();
+		ModifierEffect const* cap_effect = nullptr;
+		if (identifier == "fort") {
+			cap_effect = modifier_effect_cache.get_max_fort();
+		} else if (identifier == "naval_base") {
+			cap_effect = modifier_effect_cache.get_max_naval_base();
+		} else if (identifier == "railroad") {
+			cap_effect = modifier_effect_cache.get_max_railroad();
+		}
+
+		const fixed_point_t technology_cap =
+			cap_effect != nullptr ? get_modifier_effect_value(*cap_effect) : fixed_point_t::_0;
+		building_level_t level = calculate_building_level_cap(building_type.max_level, technology_cap, new_level);
+
+		if (identifier == "railroad") {
+			if (TerrainType const* const province_terrain = get_terrain_type(); province_terrain != nullptr) {
+				level = calculate_railroad_build_floor(
+					province_terrain->get_modifier().get_effect(*modifier_effect_cache.get_build_railroad()), level
+				);
+			}
+		}
+
+		building.set_level(level);
+		return true;
+	}
+
+	return false;
 }
 
 GoodDefinition const* ProvinceInstance::get_rgo_good() const {

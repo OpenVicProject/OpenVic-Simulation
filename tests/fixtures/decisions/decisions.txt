@@ -1,0 +1,10 @@
+political_decisions = {
+	test_decision = {
+		alert = yes
+		picture = "test_picture"
+		potential = { always = yes }
+		allow = { always = yes }
+		effect = { prestige = 5 }
+		ai_will_do = { factor = 1 }
+	}
+}

@@ -1,0 +1,6 @@
+test_tech = {
+	area = test_area
+	year = 1836
+	cost = 3600
+	ai_chance = { factor = 1 }
+}

@@ -1,0 +1,20 @@
+party_issues = {
+	trade_policy = {
+		protectionism = {
+			max_tariff = 1
+			min_tariff = -0.25
+		}
+		free_trade = {
+			max_tariff = 0.25
+		}
+	}
+}
+
+political_reforms = {
+	test_reform_group = {
+		next_step_only = no
+		test_reform = {
+			allow = { always = yes }
+		}
+	}
+}

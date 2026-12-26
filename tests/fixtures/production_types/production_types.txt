@@ -1,0 +1,22 @@
+farm_template = {
+	owner = {
+		poptype = test_farmer
+		effect = output
+	}
+	employees = {
+		{
+			poptype = test_farmer
+			effect = throughput
+			amount = 0.5
+		}
+	}
+	type = rgo
+	workforce = 1000
+}
+
+test_rgo = {
+	template = farm_template
+	output_goods = test_good
+	value = 2
+	farm = yes
+}

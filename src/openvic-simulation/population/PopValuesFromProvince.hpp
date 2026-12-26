@@ -23,9 +23,15 @@ namespace OpenVic {
 		fixed_point_t PROPERTY(shared_life_needs_scalar);
 		fixed_point_t PROPERTY(shared_everyday_needs_scalar);
 		fixed_point_t PROPERTY(shared_luxury_needs_scalar);
+		/* Relative voting weight of this strata: 1 + the strata's `<strata>_vote` modifier. */
+		fixed_point_t PROPERTY(shared_vote_scalar);
 	public:
 		constexpr PopStrataValuesFromProvince(const strata_index_t new_strata_index)
 			: strata_index { new_strata_index } {}
+
+		static fixed_point_t calculate_voting_weight(fixed_point_t strata_vote_modifier) {
+			return fixed_point_t::_1 + strata_vote_modifier;
+		}
 
 		void update_pop_strata_values_from_province(
 			PopsDefines const& defines,

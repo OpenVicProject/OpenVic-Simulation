@@ -23,14 +23,15 @@ void DiplomaticHistoryManager::lock_diplomatic_history() {
 
 memory::vector<std::reference_wrapper<const WarHistory>> DiplomaticHistoryManager::get_wars(Date date) const {
 	memory::vector<std::reference_wrapper<const WarHistory>> ret;
-	for (auto const& war : wars) {
-		Date start {};
-		for (auto const& wargoal : war.wargoals) {
-			if (wargoal.date_added < start) {
+	for (WarHistory const& war : wars) {
+		/* A war starts with its earliest wargoal; wars without wargoals are not filtered out. */
+		std::optional<Date> start {};
+		for (WarHistory::added_wargoal_t const& wargoal : war.wargoals) {
+			if (!start.has_value() || wargoal.date_added < *start) {
 				start = wargoal.date_added;
 			}
 		}
-		if (start >= date) {
+		if (!start.has_value() || *start <= date) {
 			ret.emplace_back(war);
 		}
 	}

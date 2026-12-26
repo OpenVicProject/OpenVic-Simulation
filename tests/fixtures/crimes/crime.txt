@@ -1,0 +1,7 @@
+test_crime = {
+	local_rgo_output = -0.1
+	icon = 1
+	active = yes
+	trigger = {
+	}
+}

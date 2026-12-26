@@ -1,0 +1,13 @@
+test_monarchy = {
+	appoint_ruling_party = yes
+	flagType = monarchy
+	test_ideology = yes
+}
+
+test_republic = {
+	election = yes
+	duration = 48
+	appoint_ruling_party = no
+	flagType = republic
+	test_ideology = yes
+}
