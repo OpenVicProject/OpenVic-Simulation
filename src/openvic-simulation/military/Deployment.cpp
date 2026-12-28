@@ -204,6 +204,12 @@ bool DeploymentManager::load_oob_file(
 				return false;
 			}
 
+			for (RegimentDeployment& regiment_deployment : army_regiments) {
+				if (regiment_deployment.get_home() == nullptr) {
+					regiment_deployment.set_home(army_location);
+				}
+			}
+
 			armies.emplace_back(
 				army_name,
 				*army_location,
