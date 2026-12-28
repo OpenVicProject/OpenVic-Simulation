@@ -27,7 +27,7 @@ namespace OpenVic {
 
 	private:
 		memory::string PROPERTY(name);
-		ProvinceDefinition const* PROPERTY(home);
+		ProvinceDefinition const* PROPERTY_RW(home);
 
 	public:
 		RegimentType const& type;
