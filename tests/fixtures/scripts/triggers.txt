@@ -1,0 +1,18 @@
+# Redistributable trigger fixture used by the Stage X determinism harness.
+# Deliberately restricted to conditions whose evaluators exist natively today and whose
+# arguments need no loaded game definitions, so it parses without a Victoria II install.
+trigger = {
+	is_greater_power = yes
+	civilized = yes
+	prestige = 25
+	NOT = {
+		war = yes
+	}
+	OR = {
+		year = 1836
+		war = no
+	}
+	any_greater_power = {
+		num_of_ports = 5
+	}
+}

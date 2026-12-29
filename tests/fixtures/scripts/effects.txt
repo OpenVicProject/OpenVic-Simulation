@@ -1,0 +1,21 @@
+# Redistributable effect fixture used by the Stage X determinism harness.
+effect = {
+	set_country_flag = test_flag
+	set_global_flag = test_global_flag
+	add_country_modifier = {
+		name = test_modifier
+		duration = 730
+	}
+	any_owned_province = {
+		limit = {
+			always = yes
+		}
+		set_province_flag = test_province_flag
+	}
+	hidden_effect = {
+		set_variable = {
+			which = test_variable
+			value = 5
+		}
+	}
+}

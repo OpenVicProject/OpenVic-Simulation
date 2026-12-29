@@ -9,6 +9,7 @@
 #include "openvic-simulation/DefinitionManager.hpp"
 #include "openvic-simulation/InstanceManager.hpp"
 #include "openvic-simulation/history/CountryHistory.hpp"
+#include "openvic-simulation/map/ProvinceInstance.hpp"
 #include "openvic-simulation/military/UnitInstanceGroup.hpp"
 #include "openvic-simulation/population/Pop.hpp"
 #include "openvic-simulation/utility/ThreadPool.hpp"
@@ -297,6 +298,98 @@ void CountryInstanceManager::update_modifier_sums(const Date today, StaticModifi
 	for (CountryInstance& country : country_instances) {
 		country.update_modifier_sum(today, static_modifier_cache);
 	}
+}
+
+bool CountryInstanceManager::annex_country(CountryInstance& annexer, CountryInstance& target) {
+	if (&annexer == &target || !target.exists()) {
+		return false;
+	}
+
+	/* Snapshot before mutating: set_owner removes each province from the target's owned set. */
+	memory::vector<ProvinceInstance*> owned;
+	owned.reserve(target.get_owned_provinces().size());
+	for (ProvinceInstance* province : target.get_owned_provinces()) {
+		owned.emplace_back(province);
+	}
+	for (ProvinceInstance* province : owned) {
+		if (province->get_controller() == &target) {
+			province->set_controller(&annexer);
+		}
+		province->set_owner(&annexer);
+	}
+
+	/* The annexed country's cores transfer with its identity. */
+	memory::vector<ProvinceInstance*> cores;
+	cores.reserve(target.get_core_provinces().size());
+	for (ProvinceInstance* province : target.get_core_provinces()) {
+		cores.emplace_back(province);
+	}
+	for (ProvinceInstance* province : cores) {
+		if (!annexer.get_core_provinces().contains(province)) {
+			annexer.add_core_province(*province);
+		}
+		target.remove_core_province(*province);
+	}
+
+	return true;
+}
+
+bool CountryInstanceManager::change_country_tag(CountryInstance& from, CountryInstance& to, bool switch_cores) {
+	if (&from == &to || !from.exists()) {
+		return false;
+	}
+
+	/* Move owned provinces (control follows the owner unless a third party occupies them). */
+	memory::vector<ProvinceInstance*> owned;
+	owned.reserve(from.get_owned_provinces().size());
+	for (ProvinceInstance* province : from.get_owned_provinces()) {
+		owned.emplace_back(province);
+	}
+	for (ProvinceInstance* province : owned) {
+		if (province->get_controller() == &from) {
+			province->set_controller(&to);
+		}
+		province->set_owner(&to);
+	}
+
+	if (switch_cores) {
+		memory::vector<ProvinceInstance*> cores;
+		cores.reserve(from.get_core_provinces().size());
+		for (ProvinceInstance* province : from.get_core_provinces()) {
+			cores.emplace_back(province);
+		}
+		for (ProvinceInstance* province : cores) {
+			if (!to.get_core_provinces().contains(province)) {
+				to.add_core_province(*province);
+			}
+			from.remove_core_province(*province);
+		}
+	}
+
+	/* Headline scalar state so the new tag keeps the country's standing. */
+	const fixed_point_t cash = from.get_cash_stockpile();
+	if (cash != fixed_point_t { 0 }) {
+		to.add_money(cash);
+		from.add_money(-cash);
+	}
+	const fixed_point_t prestige = from.get_prestige_untracked();
+	if (prestige != fixed_point_t { 0 }) {
+		to.add_prestige(prestige);
+		from.add_prestige(-prestige);
+	}
+	const fixed_point_t infamy = from.get_infamy_untracked();
+	if (infamy != fixed_point_t { 0 }) {
+		to.add_infamy(infamy);
+		from.add_infamy(-infamy);
+	}
+	const fixed_point_t leadership = from.get_leadership_point_stockpile();
+	if (leadership != fixed_point_t { 0 }) {
+		to.set_leadership_point_stockpile(to.get_leadership_point_stockpile() + leadership);
+		from.set_leadership_point_stockpile(fixed_point_t { 0 });
+	}
+	to.set_plurality(from.get_plurality_untracked());
+
+	return true;
 }
 
 void CountryInstanceManager::update_gamestate(const Date today, MapInstance& map_instance) {

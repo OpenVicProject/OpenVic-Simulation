@@ -24,6 +24,8 @@
 #include <openvic-simulation/testing/Testing.hpp>
 #include <openvic-simulation/utility/Logger.hpp>
 
+#include "ScriptToJs.hpp"
+
 using namespace OpenVic;
 
 inline static void print_memory_usage( //
@@ -380,6 +382,11 @@ static bool run_headless(fs::path const& root, memory::vector<memory::string>& m
 
 int main(int argc, char const* argv[]) {
 	std::string_view program_name = get_filename(argc > 0 ? argv[0] : "", "<program>");
+
+	/* Headless subcommands (kept in the same binary so the library stays a single dependency). */
+	if (argc > 1 && std::string_view { argv[1] } == "script-to-js") {
+		return headless::run_script_to_js(argc, argv);
+	}
 	fs::path root;
 	memory::vector<memory::string> mods;
 	mods.reserve(argc);

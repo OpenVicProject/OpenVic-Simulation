@@ -2,9 +2,12 @@
 
 #include <charconv>
 #include <system_error>
+#include <utility>
 
 #include <fmt/std.h>
 
+#include "openvic-simulation/core/object/Timespan.hpp"
+#include "openvic-simulation/country/CountryInstance.hpp"
 #include "openvic-simulation/dataloader/NodeTools.hpp"
 #include "openvic-simulation/politics/IssueManager.hpp"
 
@@ -28,14 +31,15 @@ Event::Event(
 	bool new_allows_multiple_instances, bool new_news, std::string_view new_news_title, std::string_view new_news_desc_long,
 	std::string_view new_news_desc_medium, std::string_view new_news_desc_short, bool new_election,
 	const issue_group_t new_election_issue_group, ConditionScript&& new_trigger, ConditionalWeightTime&& new_mean_time_to_happen,
-	EffectScript&& new_immediate, memory::vector<EventOption>&& new_options
-) : HasIdentifier { new_identifier }, title { new_title }, description { new_description }, image { new_image },
-	type { new_type }, is_triggered_only { new_triggered_only }, is_major { new_major }, fire_only_once { new_fire_only_once },
-	allows_multiple_instances { new_allows_multiple_instances }, is_news { new_news }, news_title { new_news_title },
-	news_desc_long { new_news_desc_long }, news_desc_medium { new_news_desc_medium }, news_desc_short { new_news_desc_short },
-	election { new_election }, election_issue_group { new_election_issue_group }, trigger { std::move(new_trigger) },
+	EffectScript&& new_immediate, memory::vector<EventOption>&& new_options, std::string_view new_source_file
+) : HasIdentifier { new_identifier }, source_file { new_source_file }, title { new_title }, description { new_description },
+	image { new_image }, type { new_type }, news_title { new_news_title }, news_desc_long { new_news_desc_long },
+	news_desc_medium { new_news_desc_medium }, news_desc_short { new_news_desc_short }, election { new_election },
+	election_issue_group { new_election_issue_group }, trigger { std::move(new_trigger) },
 	mean_time_to_happen { std::move(new_mean_time_to_happen) }, immediate { std::move(new_immediate) },
-	options { std::move(new_options) } {}
+	options { std::move(new_options) }, is_triggered_only { new_triggered_only }, is_major { new_major },
+	fire_only_once { new_fire_only_once }, allows_multiple_instances { new_allows_multiple_instances },
+	is_news { new_news } {}
 
 bool Event::parse_scripts(DefinitionManager const& definition_manager) {
 	bool ret = true;
@@ -61,7 +65,8 @@ bool EventManager::register_event(
 	Event::event_type_t type, bool triggered_only, bool major, bool fire_only_once, bool allows_multiple_instances, bool news,
 	std::string_view news_title, std::string_view news_desc_long, std::string_view news_desc_medium,
 	std::string_view news_desc_short, bool election, const issue_group_t election_issue_group, ConditionScript&& trigger,
-	ConditionalWeightTime&& mean_time_to_happen, EffectScript&& immediate, memory::vector<Event::EventOption>&& options
+	ConditionalWeightTime&& mean_time_to_happen, EffectScript&& immediate, memory::vector<Event::EventOption>&& options,
+	std::string_view source_file
 ) {
 	if (identifier.empty()) {
 		spdlog::error_s("Invalid event ID - empty!");
@@ -126,7 +131,7 @@ bool EventManager::register_event(
 		duplicate_warning_callback,
 		identifier, title, description, image, type, triggered_only, major, fire_only_once, allows_multiple_instances, news,
 		news_title, news_desc_long, news_desc_medium, news_desc_short, election, election_issue_group, std::move(trigger),
-		std::move(mean_time_to_happen), std::move(immediate), std::move(options)
+		std::move(mean_time_to_happen), std::move(immediate), std::move(options), source_file
 	);
 }
 
@@ -142,10 +147,10 @@ bool EventManager::add_on_action(std::string_view identifier, OnAction::weight_m
 	);
 }
 
-bool EventManager::load_event_file(IssueManager const& issue_manager, ast::NodeCPtr root) {
+bool EventManager::load_event_file(IssueManager const& issue_manager, ast::NodeCPtr root, std::string_view source_file) {
 	return expect_dictionary_reserve_length(
 		events,
-		[this, &issue_manager](std::string_view key, ast::NodeCPtr value) -> bool {
+		[this, &issue_manager, source_file](std::string_view key, ast::NodeCPtr value) -> bool {
 			using enum scope_type_t;
 
 			Event::event_type_t type;
@@ -175,6 +180,7 @@ bool EventManager::load_event_file(IssueManager const& issue_manager, ast::NodeC
 			// Else acts like static
 			thread_local memory::vector<Event::EventOption> options;
 			// Default max vanilla options is 5
+			options.clear();
 			options.reserve(2);
 
 			bool ret = expect_dictionary_keys(
@@ -221,7 +227,7 @@ bool EventManager::load_event_file(IssueManager const& issue_manager, ast::NodeC
 			ret &= register_event(
 				identifier, title, description, image, type, triggered_only, major, fire_only_once, allows_multiple_instances,
 				news, news_title, news_desc_long, news_desc_medium, news_desc_short, election, election_issue_group,
-				std::move(trigger), std::move(mean_time_to_happen), std::move(immediate), std::move(options)
+				std::move(trigger), std::move(mean_time_to_happen), std::move(immediate), std::move(options), source_file
 			);
 			return ret;
 		}
@@ -271,4 +277,119 @@ bool EventManager::parse_scripts(DefinitionManager const& definition_manager) {
 		ret &= event.parse_scripts(definition_manager);
 	}
 	return ret;
+}
+
+void EventScheduler::queue_event(QueuedEvent const& queued_event) {
+	scheduled_events.push_back(queued_event);
+}
+
+size_t EventScheduler::get_scheduled_event_count() const {
+	return scheduled_events.size();
+}
+
+bool EventScheduler::is_fire_once_event_fired(Event const& event, country_index_t country_index) const {
+	return has_fired_once(event, country_index);
+}
+
+bool EventScheduler::has_fired_once(Event const& event, country_index_t country_index) const {
+	for (std::pair<Event const*, country_index_t> const& entry : fired_once_events) {
+		if (entry.first == &event && entry.second == country_index) {
+			return true;
+		}
+	}
+	return false;
+}
+
+Event const* EventScheduler::pick_on_action_event(
+	OnAction const& on_action, script_random_engine_t& random_engine
+) const {
+	uint64_t total_weight = 0;
+	for (std::pair<Event const* const, uint64_t> const& weighted_event : on_action.get_weighted_events()) {
+		total_weight += weighted_event.second;
+	}
+	if (total_weight == 0) {
+		return nullptr;
+	}
+
+	uint64_t roll = random_engine() % total_weight;
+	for (std::pair<Event const* const, uint64_t> const& weighted_event : on_action.get_weighted_events()) {
+		if (roll < weighted_event.second) {
+			return weighted_event.first;
+		}
+		roll -= weighted_event.second;
+	}
+	return nullptr;
+}
+
+size_t EventScheduler::tick_event_queue(ScriptExecutionContext& base_context) {
+	memory::vector<QueuedEvent> pending = std::move(scheduled_events);
+	scheduled_events.clear();
+	size_t fired = 0;
+
+	for (QueuedEvent const& queued : pending) {
+		if (queued.event == nullptr) {
+			continue;
+		}
+		if (queued.date > base_context.date) {
+			scheduled_events.push_back(queued);
+			continue;
+		}
+
+		country_index_t country_index { 0 };
+		if (CountryInstance* const* country = std::get_if<CountryInstance*>(&queued.scope);
+			country != nullptr && *country != nullptr) {
+			country_index = (*country)->index;
+		}
+		if (queued.event->fire_only_once && has_fired_once(*queued.event, country_index)) {
+			continue;
+		}
+
+		ScriptExecutionContext context = base_context;
+		context.this_scope = queued.scope;
+		context.queued_events.clear();
+		queued.event->get_immediate().execute(context);
+		for (QueuedEvent const& nested : context.queued_events) {
+			scheduled_events.push_back(nested);
+		}
+
+		if (queued.event->fire_only_once) {
+			fired_once_events.emplace_back(queued.event, country_index);
+		}
+		++fired;
+	}
+	return fired;
+}
+
+bool EventScheduler::roll_mtth_event(Event const& event, ScriptExecutionContext& context) {
+	if (event.is_triggered_only) {
+		return false;
+	}
+	CountryInstance* const country = context.get_this_country();
+	if (country == nullptr) {
+		return false;
+	}
+	if (event.fire_only_once && has_fired_once(event, country->index)) {
+		return false;
+	}
+
+	ScriptEvaluationContext const evaluation = context.as_evaluation_context();
+	if (!event.get_trigger().is_empty() && !event.get_trigger().evaluate(evaluation)) {
+		return false;
+	}
+
+	fixed_point_t months = event.get_mean_time_to_happen().evaluate(evaluation);
+	if (months <= fixed_point_t { 0 }) {
+		months = fixed_point_t { 1 };
+	}
+	const uint64_t mtth_days = static_cast<uint64_t>(months * 30);
+
+	uint64_t days = mtth_days / 2;
+	if (context.random_engine != nullptr && mtth_days > 0) {
+		days += (*context.random_engine)() % (mtth_days + 1);
+	}
+
+	queue_event(
+		QueuedEvent { &event, context.this_scope, context.date + Timespan::from_days(static_cast<Timespan::value_t>(days)) }
+	);
+	return true;
 }

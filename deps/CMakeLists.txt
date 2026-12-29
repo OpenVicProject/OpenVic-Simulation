@@ -183,3 +183,94 @@ openvic_declare_dep(spdlog
 FetchContent_MakeAvailable(spdlog) # spdlog::spdlog
 # Compile-time log level filter; not an upstream option, so applied directly.
 target_compile_definitions(spdlog PUBLIC SPDLOG_ACTIVE_LEVEL=${OV_SPDLOG_LEVEL})
+
+# --- QuickJS (quickjs-ng): embeddable JS engine for the script frontend ---
+# Fetched sources-only (DOWNLOAD_ONLY) and built as a plain C static library so the
+# engine stays a sibling dependency of openvic-simulation (layer law: simulation owns
+# script evaluation, the engine is a host). Build with -fno-exceptions/-fno-rtti hosts;
+# QuickJS is C and does not need either. (C is declared in the top-level project().)
+#
+# With OPENVIC_SCRIPTING_QUICKJS_CDP the pin moves to the quickjs-ng fork carrying the
+# parse-time debug-trace hook (JS_SetDebugTraceHandler / OP_debug statement instrumentation)
+# and the stack-frame inspection API (JS_GetLocalVariablesAtLevel, JS_EvalInStackFrame,
+# JS_SetVariableAtLevel) that the Chrome DevTools bridge sits on top of. Upstream quickjs-ng
+# does not expose those yet, so the two pins are mutually exclusive.
+if(OPENVIC_SCRIPTING_QUICKJS_CDP)
+    openvic_declare_dep(quickjs
+        REPO G-Yong/quickjs
+        SHA 0e7a5e08f8f0606d9dc63e0ec52836cf2ee41d10
+        SHA256 0994875514dc623e6b53f85b7e6e90744b728f862a8046d9747a3255ae9e7f73
+        DOWNLOAD_ONLY
+    )
+else()
+    openvic_declare_dep(quickjs
+        REPO quickjs-ng/quickjs
+        SHA 6ec23107805f2bec02cd06d70eceee037c6095b9
+        SHA256 b68627f6d2e57bcd734ac3a19c6f3ac3ed3e17eae77dc537be012bf23c5ccc58
+        DOWNLOAD_ONLY
+    )
+endif()
+FetchContent_MakeAvailable(quickjs)
+
+add_library(openvic_quickjs STATIC
+    ${quickjs_SOURCE_DIR}/dtoa.c
+    ${quickjs_SOURCE_DIR}/libregexp.c
+    ${quickjs_SOURCE_DIR}/libunicode.c
+    ${quickjs_SOURCE_DIR}/quickjs.c
+)
+add_library(openvic::quickjs ALIAS openvic_quickjs)
+target_include_directories(openvic_quickjs PUBLIC ${quickjs_SOURCE_DIR})
+target_compile_definitions(openvic_quickjs PRIVATE _GNU_SOURCE)
+target_compile_features(openvic_quickjs PUBLIC c_std_11)
+find_package(Threads REQUIRED)
+target_link_libraries(openvic_quickjs PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+if(WIN32)
+    target_compile_definitions(openvic_quickjs PRIVATE WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
+else()
+    target_link_libraries(openvic_quickjs PUBLIC m)
+endif()
+
+if(OPENVIC_SCRIPTING_QUICKJS_CDP)
+    # --- Chrome DevTools Protocol bridge (G-Yong/QuickJS-Debugger) ---
+    # Transport + CDP domain handling only: WebSocketServer, CDPHandler and DebugSession. The
+    # project's own CLI (main.cpp) and tests are not built; openvic-simulation drives DebugSession
+    # directly from ScriptCdpServer. Sources-only fetch so the upstream CMakeLists (which builds an
+    # executable and a test) never runs.
+    openvic_declare_dep(quickjs_debugger
+        REPO G-Yong/QuickJS-Debugger
+        SHA 552efcf9f48396a646d23e3fda01b05e6c7469d3
+        SHA256 ad53a1475d65a7585f28f407da3adbd6a18bdb62acaf9fd5d25af3e99d867eb3
+        DOWNLOAD_ONLY
+    )
+    FetchContent_MakeAvailable(quickjs_debugger)
+
+    set(ov_cdp_dir ${quickjs_debugger_SOURCE_DIR}/debugger/src/cdp)
+
+    # The upstream server binds INADDR_ANY; a script debugger must never be reachable off-machine,
+    # so build a loopback-only copy of the listen path (single-token substitution, kept in the build
+    # tree so the pinned upstream tarball stays untouched).
+    set(ov_cdp_ws_src ${ov_cdp_dir}/websocket_server.cpp)
+    file(READ ${ov_cdp_ws_src} ov_cdp_ws_text)
+    string(FIND "${ov_cdp_ws_text}" "htonl(INADDR_ANY)" ov_cdp_ws_bind_pos)
+    if(ov_cdp_ws_bind_pos EQUAL -1)
+        message(FATAL_ERROR "QuickJS-Debugger: expected htonl(INADDR_ANY) not found in websocket_server.cpp")
+    endif()
+    string(REPLACE "htonl(INADDR_ANY)" "htonl(INADDR_LOOPBACK)" ov_cdp_ws_text "${ov_cdp_ws_text}")
+    set(ov_cdp_patched_dir ${CMAKE_CURRENT_BINARY_DIR}/quickjs_cdp_patched)
+    file(MAKE_DIRECTORY ${ov_cdp_patched_dir})
+    file(WRITE ${ov_cdp_patched_dir}/websocket_server.cpp "${ov_cdp_ws_text}")
+
+    add_library(openvic_quickjs_cdp STATIC
+        ${ov_cdp_patched_dir}/websocket_server.cpp
+        ${ov_cdp_dir}/cdp_handler.cpp
+        ${ov_cdp_dir}/debug_session.cpp
+    )
+    add_library(openvic::quickjs_cdp ALIAS openvic_quickjs_cdp)
+    target_include_directories(openvic_quickjs_cdp SYSTEM PUBLIC ${ov_cdp_dir})
+    target_compile_features(openvic_quickjs_cdp PUBLIC cxx_std_17)
+    # Third-party code: debug_session.cpp catches std::regex_error, so this target opts back into
+    # exceptions (the directory-scope -fno-exceptions/-fno-rtti above still applies to everything
+    # first-party). Target options are appended after the directory options, so these win.
+    target_compile_options(openvic_quickjs_cdp PRIVATE -fexceptions)
+    target_link_libraries(openvic_quickjs_cdp PUBLIC openvic_quickjs Threads::Threads)
+endif()

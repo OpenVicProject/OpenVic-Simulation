@@ -137,6 +137,43 @@ bool ConditionalWeight<TYPE>::operator==(ConditionalWeight const& other) const {
 		from_scope == other.from_scope;
 }
 
+template<conditional_weight_type_t TYPE>
+fixed_point_t ConditionalWeight<TYPE>::evaluate(ScriptEvaluationContext const& context) const {
+	const auto is_satisfied = [&context](condition_weight_t const& item) -> bool {
+		return item.second.evaluate(context);
+	};
+
+	fixed_point_t result = base;
+	for (condition_weight_item_t const& item : condition_weight_items) {
+		fixed_point_t weight = fixed_point_t { 0 };
+		bool satisfied = false;
+
+		if (condition_weight_t const* single = std::get_if<condition_weight_t>(&item); single != nullptr) {
+			satisfied = is_satisfied(*single);
+			weight = single->first;
+		} else if (condition_weight_group_t const* group = std::get_if<condition_weight_group_t>(&item); group != nullptr) {
+			satisfied = true;
+			weight = fixed_point_t { 1 };
+			for (condition_weight_t const& member : *group) {
+				if (!is_satisfied(member)) {
+					satisfied = false;
+					break;
+				}
+				weight *= member.first;
+			}
+		}
+
+		if constexpr (conditional_weight_type_is_additive(TYPE)) {
+			if (satisfied) {
+				result += weight;
+			}
+		} else {
+			result *= satisfied ? weight : fixed_point_t { 1 };
+		}
+	}
+	return result;
+}
+
 template struct OpenVic::ConditionalWeight<BASE>;
 template struct OpenVic::ConditionalWeight<FACTOR_ADD>;
 template struct OpenVic::ConditionalWeight<FACTOR_MUL>;

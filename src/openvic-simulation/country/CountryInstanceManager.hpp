@@ -71,6 +71,15 @@ namespace OpenVic {
 
 		bool apply_history_to_countries(InstanceManager& instance_manager);
 
+		/* Annexes `target`'s provinces (and the cores it holds) into `annexer`, for the `inherit`
+		 * and `annex_to` effects. The target stops existing (it owns no provinces afterwards). */
+		bool annex_country(CountryInstance& annexer, CountryInstance& target);
+
+		/* `change_tag`: move `from`'s owned provinces (and, when `switch_cores`, its cores) plus its
+		 * headline scalar state (cash, prestige, infamy, leadership, plurality) into `to`, which already
+		 * carries the new country definition. `from` is left owning nothing (non-existent). */
+		bool change_country_tag(CountryInstance& from, CountryInstance& to, bool switch_cores);
+
 		void update_modifier_sums(const Date today, StaticModifierCache const& static_modifier_cache);
 		void update_gamestate(const Date today, MapInstance& map_instance);
 		void country_manager_tick_before_map();

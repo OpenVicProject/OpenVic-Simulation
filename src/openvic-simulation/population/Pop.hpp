@@ -21,8 +21,10 @@ namespace OpenVic {
 	struct CountryInstance;
 	struct CountryParty;
 	struct Culture;
+	struct Ideology;
 	struct MarketInstance;
 	struct MilitaryDefines;
+	struct PartyPolicy;
 	struct PopDeps;
 	struct PopManager;
 	struct PopType;
@@ -129,6 +131,23 @@ namespace OpenVic {
 		// The values returned by these functions are scaled by pop size, so they must be divided by pop size to get
 		// the support as a proportion of 1.0
 		fixed_point_t get_vote_equivalents_by_party(CountryParty const& party) const;
+
+		/* Script-facing state mutations (effect execution). Militancy and consciousness are clamped to their
+		 * valid range; supporter equivalents are clamped to be non-negative. */
+		void change_militancy(fixed_point_t delta);
+		void change_consciousness(fixed_point_t delta);
+		bool change_supporter_share_by_ideology(Ideology const& ideology, fixed_point_t delta_share);
+		/* Share of this pop supporting the ideology, as a proportion of the pop's size. */
+		[[nodiscard]] fixed_point_t get_supporter_share_by_ideology(Ideology const& ideology) const;
+		bool change_supporter_share_by_party_policy(PartyPolicy const& policy, fixed_point_t delta_share);
+		[[nodiscard]] fixed_point_t get_supporter_share_by_party_policy(PartyPolicy const& policy) const;
+		/* Script-facing `reduce_pop`: scales the population together with every size-proportional
+		 * distribution (supporter equivalents, votes, employment) so shares stay proportional.
+		 * Returns false for a keep ratio outside [0, 1]. */
+		bool reduce_size(fixed_point_t keep_ratio);
+		/* Script-facing `move_pop`: a moved pop keeps its supporter distribution (it is owner-independent);
+		 * vote equivalents are rebuilt for the new owner's parties. */
+		void copy_supporter_distributions_from(Pop const& other);
 
 		static constexpr pop_size_t size_denominator = 200000;
 		static constexpr size_t VECTORS_FOR_POP_TICK = 5;

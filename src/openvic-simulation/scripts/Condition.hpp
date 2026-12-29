@@ -15,6 +15,10 @@ namespace OpenVic {
 	struct ConditionManager;
 	struct ConditionScript;
 	struct DefinitionManager;
+	struct CountryInstance;
+	struct ProvinceInstance;
+	struct State;
+	struct Pop;
 
 	enum class value_type_t : uint8_t {
 		NO_TYPE     = 0,
@@ -80,6 +84,33 @@ namespace OpenVic {
 	template<> struct enable_bitfield<value_type_t> : std::true_type {};
 	template<> struct enable_bitfield<scope_type_t> : std::true_type {};
 	template<> struct enable_bitfield<identifier_type_t> : std::true_type {};
+
+	struct ConditionNode;
+	struct ScriptEvaluationContext;
+	struct ScriptEngine;
+
+	/* Scope element type used by scope-link traversal (read-only view). */
+	using condition_scope_value_t = std::variant<
+		CountryInstance const*, ProvinceInstance const*, State const*, Pop const*
+	>;
+
+	/* Collects the elements a scope-link condition iterates over (any_/all_/random_/single-target
+	 * links) in stable simulation order. Shared by the native evaluator and the JS host bindings so
+	 * both dispatch layers see identical scopes. Returns false for unsupported identifiers. */
+	bool collect_condition_scope_link(
+		std::string_view identifier, ScriptEvaluationContext const& context,
+		memory::vector<condition_scope_value_t>& elements
+	);
+
+	using condition_evaluator_t = bool (*)(ConditionNode const& node, ScriptEvaluationContext const& context);
+
+	/* Resolves the native evaluator for a condition identifier (falling back to its key identifier
+	 * type for conditions imported from other registries, e.g. technologies), or nullptr if the
+	 * condition is registered but has no evaluator implemented yet. */
+	condition_evaluator_t resolve_condition_evaluator(
+		std::string_view identifier, identifier_type_t key_identifier_type
+	);
+
 
 	/* Returns true if the values have any bit in common. */
 	inline constexpr bool share_value_type(value_type_t lhs, value_type_t rhs) {
@@ -206,11 +237,12 @@ namespace OpenVic {
 		const scope_type_t scope_change;
 		const identifier_type_t key_identifier_type;
 		const identifier_type_t value_identifier_type;
+		const condition_evaluator_t evaluator;
 
 		Condition(
 			std::string_view new_identifier, value_type_t new_value_type, scope_type_t new_scope,
 			scope_type_t new_scope_change, identifier_type_t new_key_identifier_type,
-			identifier_type_t new_value_identifier_type
+			identifier_type_t new_value_identifier_type, condition_evaluator_t new_evaluator = nullptr
 		);
 		Condition(Condition&&) = default;
 	};
@@ -218,6 +250,9 @@ namespace OpenVic {
 	struct ConditionNode {
 		friend struct ConditionManager;
 		friend struct ConditionScript;
+		friend struct EffectNode;
+		/* Test-only seam: the constructor is private to the condition parsing pipeline. */
+		friend struct ConditionNodeTestAccess;
 
 		using string_t = memory::string;
 		using boolean_t = bool;
@@ -229,6 +264,20 @@ namespace OpenVic {
 		using value_t = std::variant<
 			string_t, boolean_t, double_boolean_t, integer_t, real_t, identifier_real_t, condition_list_t
 		>;
+
+		/* Evaluates this node against the given runtime state, recursively walking nested condition
+		 * lists (AND/OR/NOT and scope groups). Returns false for invalid nodes, conditions without a
+		 * native evaluator yet, and scope changes that are not implemented. When
+		 * `context.trace` is set every node evaluation is logged. */
+		bool evaluate(ScriptEvaluationContext const& context) const;
+
+		/* Host-binding seam (JS engine): build a leaf node from a resolved condition and parsed value. */
+		[[nodiscard]] static ConditionNode make_leaf(
+			Condition const* condition, value_t&& value, HasIdentifier const* value_item = nullptr
+		);
+
+	private:
+		bool evaluate_untraced(ScriptEvaluationContext const& context) const;
 
 	private:
 		Condition const* PROPERTY(condition);
@@ -274,6 +323,14 @@ namespace OpenVic {
 
 	public:
 		bool setup_conditions(DefinitionManager const& definition_manager);
+
+		/* Resolves a script identifier for a given identifier type using the same registry lookups the
+		 * parser uses. Returns false when the identifier is not valid for the type; `item` stays null
+		 * for placeholder types (flags/variables) that have no registry item. Used by host bindings. */
+		bool resolve_identifier(
+			DefinitionManager const& definition_manager, identifier_type_t identifier_type,
+			std::string_view identifier, HasIdentifier const*& item
+		) const;
 
 		bool expect_condition_script(
 			DefinitionManager const& definition_manager, scope_type_t initial_scope, scope_type_t this_scope,
