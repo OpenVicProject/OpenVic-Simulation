@@ -28,6 +28,7 @@ UnitInstanceGroup::UnitInstanceGroup(
 	country { new_country },
 	location { new_location } {
 		new_country.add_unit_instance_group(*this);
+		new_location.add_unit_instance_group(*this);
 	}
 
 void UnitInstanceGroup::update_gamestate() {
