@@ -45,10 +45,10 @@ TEST_CASE("WeightedSampling weights", "[WeightedSampling]") {
 	fixed_point_t cumulative_weight = 0;
 	for (size_t i = 0; i < weights.size(); ++i) {
 		cumulative_weight += weights[i];
-		const boost::int128::int128_t cumulative_weight_128 = cumulative_weight.get_raw_value();
-		const boost::int128::int128_t max_random_value_128 = max_random_value;
-		const boost::int128::int128_t weights_sum_128 = weights_sum.get_raw_value();
-		const boost::int128::int128_t random_value = cumulative_weight_128 * max_random_value_128 / weights_sum_128;
+		const boost::int128::int128 cumulative_weight_128 = cumulative_weight.get_raw_value();
+		const boost::int128::int128 max_random_value_128 = max_random_value;
+		const boost::int128::int128 weights_sum_128 = weights_sum.get_raw_value();
+		const boost::int128::int128 random_value = cumulative_weight_128 * max_random_value_128 / weights_sum_128;
 		CHECK(sample_weighted_index(
 			static_cast<uint32_t>(random_value),
 			weights,

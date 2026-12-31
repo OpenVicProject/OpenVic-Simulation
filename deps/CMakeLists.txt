@@ -28,9 +28,9 @@ openvic_declare_dep(function2
 FetchContent_MakeAvailable(function2) # function2::function2
 
 openvic_declare_dep(int128
-    REPO cppalliance/int128
-    SHA ea0f85e693767ae667e26d66022d6ed68d3425de
-    SHA256 b0685286c9b5ff29e7f94772dbf9600b865dcdcf8da96009c553a1d1da23594a
+    REPO boostorg/int128
+    SHA 9f685a03f9113848a19194e0ddc9847db001a942
+    SHA256 2592243adfd72a69f1f3ef2d0aa9670e27b1f44eb01b15879546bc18047e8416
 )
 FetchContent_MakeAvailable(int128) # Boost::int128
 

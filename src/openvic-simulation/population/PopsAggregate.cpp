@@ -97,11 +97,11 @@ void PopsAggregate::clear_pops_aggregate() {
 }
 
 constexpr void update_running_total_raw_128 (
-	boost::int128::int128_t& running_total_raw,
+	boost::int128::int128& running_total_raw,
 	const pop_sum_t part_population,
 	const fixed_point_t average
 ) {
-	running_total_raw += type_safe::get(part_population) * static_cast<boost::int128::int128_t>(average.get_raw_value());
+	running_total_raw += type_safe::get(part_population) * static_cast<boost::int128::int128>(average.get_raw_value());
 };
 
 constexpr void add(std::span<pop_sum_t> total, std::span<const pop_sum_t> part) {
@@ -207,7 +207,7 @@ void PopsAggregate::add_pops_aggregate(Pop const& pop) {
 	yesterdays_import_value.set(_yesterdays_import_value_running_total);
 }
 
-constexpr void normalise(fixed_point_t& value, const boost::int128::int128_t running_total_raw, const pop_sum_t population) {
+constexpr void normalise(fixed_point_t& value, const boost::int128::int128 running_total_raw, const pop_sum_t population) {
 	value = fixed_point_t::parse_raw(static_cast<int64_t>(
 		running_total_raw / type_safe::get(population)
 	));
