@@ -1,6 +1,13 @@
 #pragma once
 
 #include <charconv>
+#include <compare>
+#include <cstdint>
+#include <limits>
+#include <system_error>
+#include <type_traits>
+
+#include <boost/int128/int128.hpp>
 
 #include "openvic-simulation/core/Math.hpp"
 #include "openvic-simulation/core/object/FixedPoint.hpp"
@@ -126,79 +133,270 @@ namespace OpenVic::fp {
 		char const* begin,
 		char const* end
 	) {
+		static_assert(
+			fixed_point_t::PRECISION == 16, "OpenVic::fp::from_chars algorithm expects fixed_point_t::PRECISION to be 16"
+		);
+
 		if (begin == nullptr || begin >= end) {
 			return { begin, std::errc::invalid_argument };
 		}
 
-		if (char const& c = *(end - 1); c == 'f' || c == 'F') {
-			--end;
-			if (begin == end) {
-				return { begin, std::errc::invalid_argument };
-			}
+		char const* p = begin;
+		bool negative = *p == '-';
+
+		if (negative) {
+			++p;
 		}
 
-		char const* dot_pointer = begin;
-		while (*dot_pointer != '.' && ++dot_pointer != end) {}
-		// "."
-		if (dot_pointer == begin && dot_pointer + 1 == end) {
+		// Collect significand + exponent + sticky bit
+		uint64_t significand = 0;
+		int32_t digits = 0;
+		bool saw_digit;
+
+		// Skip leading zeros
+		{
+			char const* start = p;
+			while (p < end && *p == '0') {
+				++p;
+			}
+			saw_digit = start != p;
+		}
+
+		// Extra fractional information for correct rounding decisions.
+		// We keep up to 13 excess digits; anything beyond becomes a sticky bit.
+		uint64_t extra = 0;
+		int32_t extra_exp = 0;
+		bool sticky = false; // non-zero digit after the extra window
+
+		auto count_digits = [&significand, &extra, &digits, &extra_exp, &p, &end, &sticky,
+							 &saw_digit]<bool Integer>(std::bool_constant<Integer>) constexpr {
+			int32_t counter = 0;
+			while (p < end && *p >= '0' && *p <= '9') {
+				saw_digit = true;
+				if (digits < 19) {
+					significand = significand * 10 + (*p - '0');
+					++digits;
+					if constexpr (!Integer) {
+						++counter;
+					}
+				} else {
+					if constexpr (Integer) {
+						++counter;
+					}
+					// Excess digits
+					if (extra_exp < 13) {
+						extra = extra * 10 + (*p - '0');
+						++extra_exp;
+					} else if (*p != '0') {
+						sticky = true;
+					}
+				}
+				++p;
+			}
+			return counter;
+		};
+
+		// Integer digits
+		int32_t exponent = count_digits(std::true_type {}); // remaining power of ten
+		int32_t frac_digits = 0;
+
+		if (p < end && *p == '.') {
+			++p;
+			frac_digits = count_digits(std::false_type {});
+		}
+
+		if (!saw_digit) {
 			return { begin, std::errc::invalid_argument };
 		}
 
-		fixed_point_t result = 0;
-		std::from_chars_result from_chars = {};
-		if (dot_pointer != begin) {
-			// Non-empty integer part, may be negative
-			int64_t parsed_value = 0;
-			from_chars = string_to_int64(begin, dot_pointer, parsed_value);
-			if (from_chars.ec == std::errc{}) {
-				if (parsed_value > std::numeric_limits<int32_t>::max()) {
-					from_chars.ec = std::errc::value_too_large;
-				} else {
-					result = fixed_point_t(static_cast<int32_t>(parsed_value));
+		exponent -= frac_digits;
+
+		const uint64_t limit = negative ? static_cast<uint64_t>(fixed_point_t::min.get_raw_value())
+										: static_cast<uint64_t>(fixed_point_t::max.get_raw_value());
+
+		// Convert significand * 10^exponent -> Q48.16 with correct rounding
+		if (exponent >= -19 && exponent <= 18) {
+			uint64_t result_raw = 0;
+
+			if (exponent >= 0) {
+				// significand * 10^exponent * 2^fixed_point_t::PRECISION
+				uint64_t scaled = significand;
+				for (uint32_t i = 0; i < exponent; ++i) {
+					if (scaled > std::numeric_limits<uint64_t>::max() / 10) {
+						return { begin, std::errc::result_out_of_range };
+					}
+					scaled *= 10;
 				}
-			}
-		}
+				if (scaled > (std::numeric_limits<uint64_t>::max() >> fixed_point_t::PRECISION)) {
+					return { begin, std::errc::result_out_of_range };
+				}
+				result_raw = scaled << fixed_point_t::PRECISION;
 
-		if (from_chars.ec != std::errc{}) {
-			return from_chars;
-		}
-
-		if (dot_pointer + 1 < end) {
-			// Non-empty fractional part, cannot be negative
-			fixed_point_t adder;
-			char const* fraction_begin = dot_pointer + 1;
-			if (fraction_begin && *fraction_begin == '-') {
-				from_chars = { fraction_begin, std::errc::invalid_argument };
+				if (result_raw > limit) {
+					return { begin, std::errc::result_out_of_range };
+				}
 			} else {
-				end = end - fraction_begin > fixed_point_t::PRECISION ? fraction_begin + fixed_point_t::PRECISION : end;
-				uint64_t parsed_value;
-				from_chars = string_to_uint64(fraction_begin, end, parsed_value);
-				if (from_chars.ec == std::errc{}) {
-					for (ptrdiff_t remaining_shift = fixed_point_t::PRECISION - (end - fraction_begin); remaining_shift > 0; remaining_shift--) {
-						parsed_value *= 10;
+				constexpr uint64_t pow10[] = {
+					1ull,
+					10ull,
+					100ull,
+					1000ull,
+					10000ull,
+					100000ull,
+					1000000ull,
+					10000000ull,
+					100000000ull,
+					1000000000ull,
+					10000000000ull,
+					100000000000ull,
+					1000000000000ull,
+					10000000000000ull,
+					100000000000000ull,
+					1000000000000000ull,
+					10000000000000000ull,
+					100000000000000000ull,
+					1000000000000000000ull,
+					10000000000000000000ull
+				};
+
+				// We need round( significand * 2^fixed_point_t::PRECISION / 10^(-exponent) )
+				const uint64_t divisor = pow10[-exponent];
+
+				// Crucial: do the division first on the significand,
+				// then scale the remainder. This keeps everything in 64 bits.
+				//
+				// result = floor(significand / divisor) * 2^fixed_point_t::PRECISION
+				//        + round( (significand % divisor) * 2^fixed_point_t::PRECISION / divisor )
+
+				uint64_t q = significand / divisor;
+				uint64_t r = significand % divisor;
+
+				// q is the integer part; it must fit after the shift
+				if (q > (std::numeric_limits<uint64_t>::max() >> fixed_point_t::PRECISION)) {
+					return { begin, std::errc::result_out_of_range };
+				}
+
+				result_raw = q << fixed_point_t::PRECISION;
+
+				// Add the fractional contribution from the remainder
+				// Compute (r << fixed_point_t::PRECISION) / divisor with correct rounding.
+
+				// Safer order: multiply then divide using 128-bit intermediate
+				// (or a careful high/low split). For constexpr-friendliness
+				// use a simple but overflow-safe method:
+
+				// Compute (r * 2^fixed_point_t::PRECISION) / divisor
+				// = ((r / divisor) * 2^fixed_point_t::PRECISION) + ((r % divisor) * 2^fixed_point_t::PRECISION) / divisor
+				// but r < divisor, so first term is 0.
+
+				uint64_t frac_part;
+				uint64_t rem;
+				{
+#if defined(__SIZEOF_INT128__)
+					const unsigned __int128 num = static_cast<unsigned __int128>(r) << fixed_point_t::PRECISION;
+					frac_part = static_cast<uint64_t>(num / divisor);
+					rem = static_cast<uint64_t>(num % divisor);
+#else // !defined(__SIZEOF_INT128__)
+#if defined(_M_X64) || defined(__x86_64__)
+					if (!std::is_constant_evaluated()) {
+						const uint64_t full_byte = 64;
+						// (r << fixed_point_t::PRECISION) = (a_hi << full_byte) + a_lo
+						const uint64_t a_hi = r >> (full_byte - fixed_point_t::PRECISION);
+						const uint64_t a_lo = r << fixed_point_t::PRECISION;
+#if defined(_MSC_VER)
+						frac_part = _udiv128(a_hi, a_lo, divisor, &rem);
+#else // !defined(_MSC_VER)
+						static constexpr auto udiv128_64 = [](uint64_t hi, uint64_t lo, uint64_t b, uint64_t& r) {
+							__asm__("divq %2"
+									: "+a"(lo), // rax: dividend low in, quotient out
+									  "+d"(hi) // rdx: dividend high in, remainder out
+									: "rm"(b)
+									: "cc");
+							r = hi;
+							return lo;
+						};
+
+						frac_part = udiv128_64(a_hi, a_lo, divisor, rem);
+#endif // defined(_MSC_VER)
+					} else
+#endif // defined(_M_X64) || defined(__x86_64__)
+					{
+						const boost::int128::uint128_t num = static_cast<boost::int128::uint128_t>(r)
+							<< fixed_point_t::PRECISION;
+						frac_part = static_cast<uint64_t>(num / divisor);
+						rem = static_cast<uint64_t>(num - frac_part * divisor);
 					}
-					uint64_t decimal = OpenVic::pow(static_cast<uint64_t>(10), fixed_point_t::PRECISION);
-					int64_t ret = 0;
-					for (int i = fixed_point_t::PRECISION - 1; i >= 0; --i) {
-						decimal >>= 1;
-						if (parsed_value >= decimal) {
-							parsed_value -= decimal;
-							ret |= 1 << i;
+#endif // defined(__SIZEOF_INT128__)
+				}
+
+				result_raw += frac_part;
+
+				// Fold the excess digits in at the same scale as `rem`, so they can
+				// push whole raw units as well as decide the rounding.
+				// extra < 10^max_extra_digits(13), so this stays inside 64 bits.
+				uint64_t extra_quot = 0;
+				uint64_t extra_rem = 0;
+				if (extra_exp > 0) {
+					const uint64_t extra_scaled = extra << fixed_point_t::PRECISION;
+					extra_quot = extra_scaled / pow10[extra_exp];
+					extra_rem = extra_scaled % pow10[extra_exp];
+				}
+
+				// rem < divisor <= 10^19 and extra_quot < 2^16, so no overflow here
+				const uint64_t total_rem = rem + extra_quot;
+				const uint64_t carry = total_rem / divisor;
+				rem = total_rem % divisor;
+
+				if (carry > std::numeric_limits<uint64_t>::max() - result_raw) {
+					return { begin, std::errc::result_out_of_range };
+				}
+				result_raw += carry;
+
+				{
+					const bool has_tail = rem != 0 || extra_rem != 0 || sticky;
+					// The value itself has to fit, not merely its rounding
+					const std::strong_ordering compare = result_raw <=> limit;
+					if (compare == std::strong_ordering::greater || (compare != std::strong_ordering::less && has_tail)) {
+						return { begin, std::errc::result_out_of_range };
+					}
+				}
+
+				// ----------------------------------------------------------
+				// Correct round-to-nearest, ties-to-even using the extra tail
+				// ----------------------------------------------------------
+				{
+					const std::uint64_t half = divisor / 2;
+					const std::strong_ordering rem_compare = rem <=> half;
+					if (rem_compare == std::strong_ordering::greater) {
+						++result_raw;
+					} else if (extra_exp == 0) {
+						if (rem_compare != std::strong_ordering::less && (sticky || (result_raw & 1) != 0)) {
+							++result_raw;
 						}
+					} else if (
+						rem_compare != std::strong_ordering::less && (extra_rem != 0 || sticky || (result_raw & 1) != 0)
+					) {
+						++result_raw;
 					}
-					adder = fixed_point_t::parse_raw(ret);
 				}
 			}
 
-			result += result.is_negative() || (*begin == '-' && result == fixed_point_t::_0) ? -adder : adder;
+			if (negative) {
+				if (result_raw == limit) {
+					// In the case the value is exactly min, a negation operation overflows
+					v = fixed_point_t::parse_raw(static_cast<int64_t>(limit));
+				} else {
+					v = fixed_point_t::parse_raw(-static_cast<int64_t>(result_raw));
+				}
+			} else {
+				v = fixed_point_t::parse_raw(static_cast<int64_t>(result_raw));
+			}
+
+			return { p, std::errc {} };
 		}
 
-		if (from_chars.ec != std::errc{}) {
-			return { begin, from_chars.ec };
-		}
-
-		v = result;
-		return from_chars;
+		// Extreme exponents = out of range
+		return { begin, std::errc::result_out_of_range };
 	}
 
 	// Deterministic

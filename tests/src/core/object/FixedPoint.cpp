@@ -3,8 +3,10 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <source_location>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 
 #include "openvic-simulation/core/object/FixedPoint/Math.hpp"
 #include "openvic-simulation/core/object/FixedPoint/String.hpp"
@@ -145,12 +147,127 @@ TEST_CASE("fixed_point_t Parse methods", "[fixed_point_t][fixed_point_t-parse]")
 		fp::from_chars(fp, plus_fixed_point_str.data(), plus_fixed_point_str.data() + plus_fixed_point_str.size()).ec ==
 		std::errc::invalid_argument
 	);
-	CHECK(fp == 0.0_a);
+	CHECK(fp == fixed_point_t::parse_raw(0));
 	CHECK(
-		fp::from_chars_with_plus(fp, plus_fixed_point_str.data(), plus_fixed_point_str.data() + plus_fixed_point_str.size()).ec ==
-		std::errc {}
+		fp::from_chars_with_plus(fp, plus_fixed_point_str.data(), plus_fixed_point_str.data() + plus_fixed_point_str.size())
+			.ec == std::errc {}
 	);
-	CHECK(fp == 4.5432_a);
+	CHECK(fp == fixed_point_t::parse_raw(297743));
+
+	struct Result {
+		std::from_chars_result result;
+		fixed_point_t parsed;
+	};
+
+	static constexpr auto check_parse_constexpr = [](std::string_view view, size_t expected_offset) constexpr {
+		Result result { .parsed = fixed_point_t::_0 };
+		result.result = fp::from_chars(result.parsed, view.data(), view.data() + view.size());
+		return result;
+	};
+
+	static constexpr auto check_parse_runtime = [](std::string_view view, size_t expected_offset, std::source_location loc) {
+		INFO("loc := ", loc.file_name(), ":", loc.line());
+
+		Result result = check_parse_constexpr(view, expected_offset);
+		CAPTURE(result.parsed.get_raw_value());
+		CHECK_IF(result.result.ec == std::errc {});
+		else {
+			return result.parsed;
+		}
+		CAPTURE(result.result.ptr - view.data());
+		CHECK(result.result.ptr == view.data() + expected_offset);
+		return result.parsed;
+	};
+
+	static constexpr auto check_parse = [](std::string_view view, size_t expected_offset,
+										   std::source_location loc = std::source_location::current()) constexpr {
+		if (std::is_constant_evaluated()) {
+			return check_parse_constexpr(view, expected_offset).parsed;
+		} else {
+			return check_parse_runtime(view, expected_offset, loc);
+		}
+	};
+
+	CONSTEXPR_CHECK(check_parse("-5.543"sv, 6) == fixed_point_t::parse_raw(-363266));
+	CONSTEXPR_CHECK(check_parse("1.00000000000000005"sv, 19) == fixed_point_t::parse_raw(65536));
+	CONSTEXPR_CHECK(check_parse("1.50000000000005555"sv, 19) == fixed_point_t::parse_raw(98304));
+	CONSTEXPR_CHECK(check_parse("1.60000000000005555"sv, 19) == fixed_point_t::parse_raw(104858));
+	CONSTEXPR_CHECK(check_parse("1x"sv, 1) == fixed_point_t::parse_raw(65536));
+	CONSTEXPR_CHECK(check_parse("1.2x"sv, 3) == fixed_point_t::parse_raw(78643));
+	CONSTEXPR_CHECK(check_parse("1-"sv, 1) == fixed_point_t::parse_raw(65536));
+	CONSTEXPR_CHECK(check_parse("1x.2"sv, 1) == fixed_point_t::parse_raw(65536));
+	CONSTEXPR_CHECK(check_parse("1.x"sv, 2) == fixed_point_t::parse_raw(65536));
+	CONSTEXPR_CHECK(check_parse("1.00000000000000005x"sv, 19) == fixed_point_t::parse_raw(65536));
+	CONSTEXPR_CHECK(check_parse("12.3456789012"sv, 13) == fixed_point_t::parse_raw(809086));
+	CONSTEXPR_CHECK(check_parse("12.34567890e12"sv, 11) == fixed_point_t::parse_raw(809086));
+	CONSTEXPR_CHECK(check_parse("000000000000000000012.34567890e12"sv, 30) == fixed_point_t::parse_raw(809086));
+	CONSTEXPR_CHECK(check_parse("0"sv, 1) == fixed_point_t::parse_raw(0));
+	CONSTEXPR_CHECK(check_parse("-0"sv, 2) == fixed_point_t::parse_raw(0));
+	CONSTEXPR_CHECK(check_parse("0.0"sv, 3) == fixed_point_t::parse_raw(0));
+	CONSTEXPR_CHECK(check_parse("-0.0"sv, 4) == fixed_point_t::parse_raw(0));
+	CONSTEXPR_CHECK(check_parse(".5"sv, 2) == fixed_point_t::parse_raw(32768));
+	CONSTEXPR_CHECK(check_parse("-.5"sv, 3) == fixed_point_t::parse_raw(-32768));
+	CONSTEXPR_CHECK(check_parse("0.00000762939453125"sv, 19) == fixed_point_t::parse_raw(0));
+	CONSTEXPR_CHECK(check_parse("0.00002288818359375"sv, 19) == fixed_point_t::parse_raw(2));
+	CONSTEXPR_CHECK(check_parse("0.00003814697265625"sv, 19) == fixed_point_t::parse_raw(2));
+	CONSTEXPR_CHECK(check_parse("0.0000076293945312500001"sv, 24) == fixed_point_t::parse_raw(1));
+	CONSTEXPR_CHECK(check_parse("-0.00000762939453125"sv, 20) == fixed_point_t::parse_raw(0));
+	CONSTEXPR_CHECK(check_parse("-0.00002288818359375"sv, 20) == fixed_point_t::parse_raw(-2));
+	CONSTEXPR_CHECK(check_parse("140737488355327.9999847412109375"sv, 32) == fixed_point_t::max);
+	CONSTEXPR_CHECK(check_parse("-140737488355328"sv, 16) == fixed_point_t::min);
+	CONSTEXPR_CHECK(check_parse("-140737488355328.0"sv, 18) == fixed_point_t::min);
+	CONSTEXPR_CHECK(check_parse("0.000000000000000000000001"sv, 26) == fixed_point_t::parse_raw(0));
+	CONSTEXPR_CHECK(check_parse("0.100000000000000000000000"sv, 26) == fixed_point_t::parse_raw(6554));
+	CONSTEXPR_CHECK(check_parse("0.010000000000000000000000"sv, 26) == fixed_point_t::parse_raw(655));
+	CONSTEXPR_CHECK(check_parse("1000.00000762939453125"sv, 22) == fixed_point_t::parse_raw(65536000));
+	CONSTEXPR_CHECK(check_parse("1000.00000762939453126"sv, 22) == fixed_point_t::parse_raw(65536001));
+	CONSTEXPR_CHECK(check_parse("0.1234567890123456789"sv, 21) == fixed_point_t::parse_raw(8091));
+	CONSTEXPR_CHECK(check_parse("00000000000000000001"sv, 20) == fixed_point_t::parse_raw(65536));
+	CONSTEXPR_CHECK(check_parse("100000000000000.00002288818359375"sv, 33) == fixed_point_t::parse_raw(6553600000000000002));
+
+	static constexpr auto check_parse_error_constexpr = [](std::string_view view) constexpr {
+		Result result { .parsed = fixed_point_t::parse_raw(42) }; // sentinel to ensure untouched on error
+		result.result = fp::from_chars(result.parsed, view.data(), view.data() + view.size());
+		return result;
+	};
+
+	static constexpr auto check_parse_error_runtime = [](std::string_view view, std::source_location loc) {
+		INFO("loc := ", loc.file_name(), ":", loc.line());
+
+		Result result = check_parse_error_constexpr(view);
+		CAPTURE(result.parsed.get_raw_value());
+		CHECK_IF(result.parsed.get_raw_value() == 42);
+		else {
+			return result.result.ec;
+		}
+		CAPTURE(result.result.ptr - view.data());
+		CHECK(result.result.ptr == view.data());
+		return result.result.ec;
+	};
+
+	static constexpr auto check_parse_error = [](std::string_view view,
+												 std::source_location loc = std::source_location::current()) constexpr {
+		if (std::is_constant_evaluated()) {
+			return check_parse_error_constexpr(view).result.ec;
+		} else {
+			return check_parse_error_runtime(view, loc);
+		}
+	};
+
+	CONSTEXPR_CHECK(check_parse_error(""sv) == std::errc::invalid_argument);
+	CONSTEXPR_CHECK(check_parse_error("-"sv) == std::errc::invalid_argument);
+	CONSTEXPR_CHECK(check_parse_error("+"sv) == std::errc::invalid_argument);
+	CONSTEXPR_CHECK(check_parse_error("."sv) == std::errc::invalid_argument);
+	CONSTEXPR_CHECK(check_parse_error("-."sv) == std::errc::invalid_argument);
+	CONSTEXPR_CHECK(check_parse_error("+1.0"sv) == std::errc::invalid_argument);
+	CONSTEXPR_CHECK(check_parse_error("abc"sv) == std::errc::invalid_argument);
+	CONSTEXPR_CHECK(check_parse_error("140737488355328"sv) == std::errc::result_out_of_range);
+	CONSTEXPR_CHECK(check_parse_error("140737488355327.999999"sv) == std::errc::result_out_of_range);
+	CONSTEXPR_CHECK(check_parse_error("-140737488355328.0000152587890625"sv) == std::errc::result_out_of_range);
+	CONSTEXPR_CHECK(check_parse_error("-140737488355329"sv) == std::errc::result_out_of_range);
+	CONSTEXPR_CHECK(check_parse_error("999999999999999999999999"sv) == std::errc::result_out_of_range);
+	CONSTEXPR_CHECK(check_parse_error("-999999999999999999999999"sv) == std::errc::result_out_of_range);
+	CONSTEXPR_CHECK(check_parse_error("281474976710655.999999"sv) == std::errc::result_out_of_range);
 }
 
 TEST_CASE("fixed_point_t string methods", "[fixed_point_t][fixed_point_t-string]") {
