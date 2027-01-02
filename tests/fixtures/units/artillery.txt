@@ -1,0 +1,22 @@
+test_unit = {
+	icon = 1
+	type = land
+	sprite = TestUnitSprite
+	unit_type = infantry
+	floating_flag = no
+	priority = 1
+	max_strength = 3
+	default_organisation = 30
+	maximum_speed = 4
+	weighted_value = 5
+	build_time = 120
+	build_cost = { }
+	supply_consumption = 1
+	supply_cost = { }
+	reconnaissance = 1
+	attack = 1
+	defence = 1
+	discipline = 1
+	support = 1
+	maneuver = 1
+}

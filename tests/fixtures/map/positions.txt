@@ -1,0 +1,9 @@
+1 = {
+	text_position = { x = 10 y = 20 }
+	text_rotation = 1
+	text_scale = 2
+	unit = { x = 30 y = 40 }
+	town = { x = 50 y = 60 }
+	city = { x = 70 y = 80 }
+	factory = { x = 90 y = 100 }
+}

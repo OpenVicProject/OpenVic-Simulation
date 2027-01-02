@@ -1,0 +1,7 @@
+bookmark = {
+	name = "Test Bookmark"
+	desc = "A fixture bookmark"
+	date = 1836.1.1
+	cameraX = 100
+	cameraY = 200
+}

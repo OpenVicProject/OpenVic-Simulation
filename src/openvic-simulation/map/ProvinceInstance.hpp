@@ -104,6 +104,20 @@ namespace OpenVic {
 		constexpr TypedSpan<province_building_index_t, const BuildingInstance> get_buildings() const {
 			return buildings;
 		}
+
+		/* Building level changes are simulation-driven: clamp the requested level to the building
+		 * type's max level, the owner's technology caps (max_fort/max_naval_base/max_railroad)
+		 * and, for railroads, the terrain's min_build_railroad floor. */
+		static building_level_t calculate_building_level_cap(
+			building_level_t building_max_level, fixed_point_t technology_cap, building_level_t requested_level
+		);
+		static building_level_t calculate_railroad_build_floor(
+			fixed_point_t terrain_min_build_railroad, building_level_t requested_level
+		);
+		bool change_building_level(
+			ModifierEffectCache const& modifier_effect_cache, BuildingType const& building_type,
+			building_level_t new_level
+		);
 	private:
 		memory::vector<std::reference_wrapper<ArmyInstance>> SPAN_PROPERTY(armies);
 		memory::vector<std::reference_wrapper<NavyInstance>> SPAN_PROPERTY(navies);

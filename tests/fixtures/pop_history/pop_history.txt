@@ -1,0 +1,7 @@
+1 = {
+	test_farmer = {
+		culture = test_culture
+		religion = test_religion
+		size = 100
+	}
+}

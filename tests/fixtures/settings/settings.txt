@@ -1,0 +1,6 @@
+gui = {
+	language = "english"
+	autosave = "monthly"
+}
+gamma = 1.0
+anisotropic_filtering = 4

@@ -13,6 +13,7 @@
 
 namespace OpenVic {
 	struct CountryDefines;
+	struct Deployment;
 	struct CountryDefinitionManager;
 	struct CountryInstanceDeps;
 	struct CountryHistoryManager;
@@ -70,6 +71,17 @@ namespace OpenVic {
 		CountryInstance const& get_country_instance_by_definition(CountryDefinition const& country_definition) const;
 
 		bool apply_history_to_countries(InstanceManager& instance_manager);
+
+		/* Session-start sphere application from history/units OOB sphere-of-influence blocks. */
+		bool apply_sphere_of_influence(
+			InstanceManager& instance_manager, CountryInstance& owner, Deployment const& deployment
+		);
+		/* Monthly great-power influence gain/decay, influence priorities and sphere membership. */
+		void update_sphere_influence(InstanceManager const& instance_manager, Date today);
+		/* Clamps an influence change into [0, max_influence]. */
+		static uint16_t calculate_monthly_influence(
+			uint16_t current_influence, int32_t influence_change, uint16_t max_influence
+		);
 
 		void update_modifier_sums(const Date today, StaticModifierCache const& static_modifier_cache);
 		void update_gamestate(const Date today, MapInstance& map_instance);

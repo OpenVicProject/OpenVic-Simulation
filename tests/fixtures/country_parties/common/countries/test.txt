@@ -1,0 +1,10 @@
+color = { 209 66 58 }
+graphical_culture = test_gc
+
+party = {
+	name = "TST_party"
+	start_date = 1836.1.1
+	end_date = 2000.1.1
+	ideology = test_ideology
+	trade_policy = protectionism
+}

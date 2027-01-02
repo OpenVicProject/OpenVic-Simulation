@@ -1,0 +1,13 @@
+alliance = {
+	first = TST
+	second = OTH
+	start_date = 1836.1.1
+
+}
+
+vassal = {
+	first = TST
+	second = OTH
+	start_date = 1836.1.1
+
+}

@@ -109,6 +109,10 @@ namespace OpenVic {
 			constexpr influence_value_type() {};
 			constexpr influence_value_type(uint16_t value) : value(std::min(value, MAX_VALUE)) {}
 
+			constexpr uint16_t get_value() const {
+				return value;
+			}
+
 			template<typename T>
 			friend inline constexpr influence_value_type operator+(influence_value_type const& lhs, T const& rhs) {
 				return std::min<uint16_t>(lhs.value + rhs, MAX_VALUE);

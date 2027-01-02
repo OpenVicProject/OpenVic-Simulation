@@ -104,6 +104,31 @@ bool ModifierManager::setup_modifier_effects() {
 
 	/* Tech/inventions only */
 	ret &= register_technology_modifier_effect(modifier_effect_cache.tax_eff, "tax_eff", FORMAT_x1_2DP_PC_POS, "TECH_TAX_EFF");
+	/* Research speed and building-level caps from common/technology.txt and technology schools. */
+	ret &= register_technology_modifier_effect(
+		modifier_effect_cache.army_tech_research_bonus, "army_tech_research_bonus", FORMAT_x100_2DP_PC_POS
+	);
+	ret &= register_technology_modifier_effect(
+		modifier_effect_cache.commerce_tech_research_bonus, "commerce_tech_research_bonus", FORMAT_x100_2DP_PC_POS
+	);
+	ret &= register_technology_modifier_effect(
+		modifier_effect_cache.culture_tech_research_bonus, "culture_tech_research_bonus", FORMAT_x100_2DP_PC_POS
+	);
+	ret &= register_technology_modifier_effect(
+		modifier_effect_cache.industry_tech_research_bonus, "industry_tech_research_bonus", FORMAT_x100_2DP_PC_POS
+	);
+	ret &= register_technology_modifier_effect(
+		modifier_effect_cache.navy_tech_research_bonus, "navy_tech_research_bonus", FORMAT_x100_2DP_PC_POS
+	);
+	ret &= register_technology_modifier_effect(
+		modifier_effect_cache.max_fort, "max_fort", FORMAT_x1_0DP_POS
+	);
+	ret &= register_technology_modifier_effect(
+		modifier_effect_cache.max_naval_base, "max_naval_base", FORMAT_x1_0DP_POS
+	);
+	ret &= register_technology_modifier_effect(
+		modifier_effect_cache.max_railroad, "max_railroad", FORMAT_x1_0DP_POS
+	);
 	ret &= register_technology_modifier_effect(
 		modifier_effect_cache.max_national_focus, "max_national_focus", FORMAT_x1_0DP_POS, "TECH_MAX_FOCUS"
 	);
@@ -612,6 +637,11 @@ bool ModifierManager::setup_modifier_effects() {
 	/* Terrain Modifier Effects */
 	ret &= register_terrain_modifier_effect(
 		modifier_effect_cache.attrition_local, "attrition", FORMAT_x1_2DP_NEG, "ATTRITION"
+	);
+	/* terrain.txt's `min_build_railroad` (minimum railroad level this province may build). Its value
+	 * reaches ModifierValue through the base-province fallback and floors railroad levels. */
+	ret &= register_base_province_modifier_effect(
+		modifier_effect_cache.build_railroad, "min_build_railroad", FORMAT_x1_0DP_POS
 	);
 
 	/* Military Modifier Effects */

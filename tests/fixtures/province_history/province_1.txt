@@ -1,0 +1,2 @@
+life_rating = 4
+is_slave = no

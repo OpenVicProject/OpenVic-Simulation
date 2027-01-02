@@ -1,0 +1,6 @@
+test_triggered_modifier = {
+	trigger = {
+		always = yes
+	}
+	tax_efficiency = 1
+}

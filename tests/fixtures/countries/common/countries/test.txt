@@ -1,0 +1,2 @@
+color = { 209 66 58 }
+graphical_culture = test_gc

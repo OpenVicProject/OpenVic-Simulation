@@ -1,0 +1,21 @@
+terrain = 64
+
+categories = {
+	test_land = {
+		movement_cost = 1
+		defence = 0.5
+		color = { 100 150 50 }
+		min_build_railroad = 1
+	}
+	test_water = {
+		movement_cost = 1
+		is_water = yes
+		color = { 0 0 255 }
+	}
+}
+
+test_land_mapping = {
+	type = test_land
+	color = { 0 }
+	priority = 1
+}

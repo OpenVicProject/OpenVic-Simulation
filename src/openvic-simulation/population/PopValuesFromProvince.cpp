@@ -38,6 +38,10 @@ void PopStrataValuesFromProvince::update_pop_strata_values_from_province(
 	shared_luxury_needs_scalar = shared_base_needs_scalar
 		* invention_needs_scalar
 		* (fixed_point_t::_1 + province.get_modifier_effect_value(*strata_effects.get_luxury_needs()));
+
+	shared_vote_scalar = calculate_voting_weight(
+		province.get_modifier_effect_value(*strata_effects.get_vote())
+	);
 }
 
 PopValuesFromProvince::PopValuesFromProvince(

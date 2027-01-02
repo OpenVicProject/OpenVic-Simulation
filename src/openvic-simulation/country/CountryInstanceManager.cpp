@@ -2,13 +2,16 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 
 #include "openvic-simulation/core/object/Timespan.hpp"
 #include "openvic-simulation/country/CountryDefinition.hpp"
 #include "openvic-simulation/defines/CountryDefines.hpp"
+#include "openvic-simulation/defines/DiplomacyDefines.hpp"
 #include "openvic-simulation/DefinitionManager.hpp"
 #include "openvic-simulation/InstanceManager.hpp"
 #include "openvic-simulation/history/CountryHistory.hpp"
+#include "openvic-simulation/military/Deployment.hpp"
 #include "openvic-simulation/military/UnitInstanceGroup.hpp"
 #include "openvic-simulation/population/Pop.hpp"
 #include "openvic-simulation/utility/ThreadPool.hpp"
@@ -197,6 +200,119 @@ CountryInstance const& CountryInstanceManager::get_country_instance_by_definitio
 	return get_country_instance_by_index(country_definition.index);
 }
 
+uint16_t CountryInstanceManager::calculate_monthly_influence(
+	uint16_t current_influence, int32_t influence_change, uint16_t max_influence
+) {
+	const int32_t result = static_cast<int32_t>(current_influence) + influence_change;
+	if (result <= 0) {
+		return 0;
+	}
+	return static_cast<uint16_t>(std::min<int32_t>(result, max_influence));
+}
+
+bool CountryInstanceManager::apply_sphere_of_influence(
+	InstanceManager& instance_manager, CountryInstance& owner, Deployment const& deployment
+) {
+	CountryDefinitionManager const& country_definition_manager =
+		instance_manager.definition_manager.get_country_definition_manager();
+	bool ret = true;
+
+	for (SphereOfInfluence const& sphere : deployment.get_sphere_of_influence()) {
+		CountryDefinition const* const target_definition =
+			country_definition_manager.get_country_definition_by_identifier(sphere.get_identifier());
+
+		if (target_definition == nullptr) {
+			spdlog::warn_s(
+				"Sphere-of-influence target \"{}\" in OOB \"{}\" is not a defined country.",
+				sphere.get_identifier(), deployment.get_identifier()
+			);
+			ret = false;
+			continue;
+		}
+
+		CountryInstance& target = get_country_instance_by_definition(*target_definition);
+		const uint16_t influence = static_cast<uint16_t>(
+			std::max<int32_t>(0, sphere.get_influence().round<int32_t>())
+		);
+		owner.set_influence_with(target, CountryRelationManager::influence_value_type { influence });
+
+		if (!target.has_sphere_owner()) {
+			ret &= owner.add_to_sphere(target);
+		} else if (target.get_sphere_owner_untracked() != &owner) {
+			spdlog::warn_s(
+				"Sphere-of-influence target {} in OOB \"{}\" already belongs to another sphere.",
+				target, deployment.get_identifier()
+			);
+		}
+	}
+
+	return ret;
+}
+
+void CountryInstanceManager::update_sphere_influence(InstanceManager const& instance_manager, Date today) {
+	(void)today; /* the tick date is part of the interface; influence uses deterministic 30-day months */
+	DefinitionManager const& definition_manager = instance_manager.definition_manager;
+	CountryDefines const& country_defines = definition_manager.get_define_manager().get_country_defines();
+	DiplomacyDefines const& diplomacy_defines = definition_manager.get_define_manager().get_diplomacy_defines();
+
+	const fixed_point_t base_daily_influence = country_defines.get_base_greatpower_daily_influence();
+	if (base_daily_influence <= fixed_point_t::_0) {
+		return;
+	}
+
+	/* Deterministic monthly tick: 30-day months and integer influence. */
+	const uint16_t monthly_gain = static_cast<uint16_t>(
+		std::max<int32_t>(0, (base_daily_influence * fixed_point_t { 30 }).round<int32_t>())
+	);
+	const uint16_t max_influence = static_cast<uint16_t>(
+		std::max<int32_t>(1, diplomacy_defines.get_max_influence().round<int32_t>())
+	);
+	const int32_t neighbour_bonus_percent =
+		diplomacy_defines.get_neighbour_bonus_influence_percent().round<int32_t>();
+	const int32_t sphere_bonus_percent =
+		diplomacy_defines.get_sphere_neighbour_bonus_influence_percent().round<int32_t>();
+	const int32_t decay_percent = diplomacy_defines.get_removefromsphere_influence_cost().round<int32_t>();
+
+	CountryRelationManager::influence_priority_value_type priority = 0;
+
+	for (std::reference_wrapper<CountryInstance> const& gp_ref : get_great_powers()) {
+		CountryInstance& gp = gp_ref.get();
+		if (priority < std::numeric_limits<CountryRelationManager::influence_priority_value_type>::max()) {
+			++priority;
+		}
+
+		for (CountryInstance& target : country_instances) {
+			if (&target == &gp || target.is_great_power()) {
+				continue;
+			}
+
+			int32_t change = monthly_gain;
+
+			if (gp.get_neighbouring_countries().contains(&target)) {
+				change += monthly_gain * neighbour_bonus_percent / 100;
+			}
+
+			CountryInstance const* const sphere_owner = target.get_sphere_owner_untracked();
+			if (sphere_owner == &gp) {
+				change += monthly_gain * sphere_bonus_percent / 100;
+			} else if (sphere_owner != nullptr) {
+				/* Influence in a rival's sphere decays. */
+				change -= monthly_gain + monthly_gain * decay_percent / 100;
+			}
+
+			const uint16_t current_influence = gp.get_influence_with(target).get_value();
+			const uint16_t updated_influence =
+				calculate_monthly_influence(current_influence, change, max_influence);
+			gp.set_influence_with(target, CountryRelationManager::influence_value_type { updated_influence });
+			gp.set_influence_priority_with(target, priority);
+
+			if (target.get_sphere_owner_untracked() == nullptr && updated_influence >= max_influence) {
+				gp.add_to_sphere(target);
+			}
+		}
+	}
+}
+
 bool CountryInstanceManager::apply_history_to_countries(InstanceManager& instance_manager) {
 	CountryHistoryManager const& history_manager =
 		instance_manager.definition_manager.get_history_manager().get_country_manager();
@@ -257,9 +373,13 @@ bool CountryInstanceManager::apply_history_to_countries(InstanceManager& instanc
 				}
 
 				if (oob_history_entry != nullptr) {
-					ret &= oob_history_entry->get_initial_oob() != nullptr && unit_instance_manager.generate_deployment(
-						map_instance, country_instance, *oob_history_entry->get_initial_oob()
+					Deployment const* const initial_oob = oob_history_entry->get_initial_oob();
+					ret &= initial_oob != nullptr && unit_instance_manager.generate_deployment(
+						map_instance, country_instance, *initial_oob
 					);
+					if (initial_oob != nullptr) {
+						ret &= apply_sphere_of_influence(instance_manager, country_instance, *initial_oob);
+					}
 				}
 
 				// TODO - check if better to do "if"s then "for"s, so looping multiple times rather than having lots of

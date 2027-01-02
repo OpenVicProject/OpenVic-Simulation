@@ -1,0 +1,11 @@
+personality = {
+	test_personality = {
+		attack = 1
+	}
+}
+
+background = {
+	test_background = {
+		experience = 1
+	}
+}

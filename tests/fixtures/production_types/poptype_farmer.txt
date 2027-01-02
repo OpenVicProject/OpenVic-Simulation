@@ -1,0 +1,3 @@
+sprite = 1
+color = { 75 193 237 }
+strata = poor

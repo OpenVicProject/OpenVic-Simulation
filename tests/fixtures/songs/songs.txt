@@ -1,0 +1,6 @@
+song = {
+	name = "fixture_song"
+	chance = {
+		factor = 1
+	}
+}
